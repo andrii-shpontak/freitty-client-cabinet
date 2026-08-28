@@ -1,17 +1,22 @@
 // Entry point for `prisma db seed` (see prisma.config.ts / package.json).
 // Wipes and reseeds inside one transaction so re-running is always safe.
+import { existsSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { seedReferenceData } from './seed/reference-data';
 import { seedNamedOrders } from './seed/named-orders';
 import { seedGeneratedOrders } from './seed/generated-orders';
 import { seedHistory } from './seed/history';
+import { seedAttachmentsAndComments } from './seed/attachments-and-comments';
 import { assertSeedInvariants } from './seed/assertions';
 
 // Prisma 7 requires an explicit driver adapter — no built-in query engine
 // connection anymore. Runnable standalone (`tsx prisma/seed.ts`), so load
 // .env here too rather than relying on prisma.config.ts having run first.
-process.loadEnvFile?.('.env');
+// See prisma.config.ts for why the file must be probed rather than `?.`-guarded.
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -47,19 +52,22 @@ async function main() {
       ];
 
       // Orders that plausibly have completed loading (excludes FR001681 and
-      // the generated AWAITING_ACTION order, both still "waiting for truck",
-      // and FR001383 whose fixture LOADING operation is created separately).
+      // the generated AWAITING_ACTION order, both still "waiting for truck").
+      // The history generator dates its LOADING rows by chart bucket, not by
+      // the order's own schedule, so orders with a hand-written operation
+      // timeline — FR001383 and FR001672 — are kept out of the pool: a second,
+      // unrelated LOADING row would contradict their fixture.
       const awaitingActionGenerated = generated.crossDockActive.find((o) =>
         o.flags.includes('AWAITING_ACTION'),
       );
       const loadingEligible = [
-        named.fr001672,
         ...generated.crossDockActive.filter((o) => o.id !== awaitingActionGenerated?.id),
         ...generated.crossDockClosed,
         generated.alertsClosed,
       ];
 
       await seedHistory(tx, ref, allOrders, loadingEligible);
+      await seedAttachmentsAndComments(tx, ref, named);
 
       await assertSeedInvariants(tx);
     },

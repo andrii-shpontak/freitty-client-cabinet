@@ -1,11 +1,16 @@
+import { useState } from 'react';
 import type { SupplyDto } from '@freitty/contracts';
 import { Badge } from '../../../../../components/ui/badge';
 import { Button } from '../../../../../components/ui/button';
 import { Table, type TableColumn } from '../../../../../components/ui/table';
 import { formatMoney } from '../../../../../lib/order-display';
+import { can } from '../../../../../lib/permissions';
+import { useAuth } from '../../../../auth/auth-context';
 import { SUPPLY_CATEGORY_BADGE_VARIANT, SUPPLY_CATEGORY_LABELS } from './labels';
+import { AddSupplyModal } from './add-supply-modal';
 
 interface SuppliesTableProps {
+  orderNumber: string;
   supplies: SupplyDto[];
   subtotalCents: number;
 }
@@ -35,7 +40,13 @@ const columns: TableColumn<SupplyDto>[] = [
   },
 ];
 
-export function SuppliesTable({ supplies, subtotalCents }: SuppliesTableProps) {
+export function SuppliesTable({ orderNumber, supplies, subtotalCents }: SuppliesTableProps) {
+  const { user } = useAuth();
+  const [addOpen, setAddOpen] = useState(false);
+  // Supplies are billable, so POST /supplies is ADMIN-only and 403s for anyone
+  // else — the button is disabled rather than hidden so the reason stays visible.
+  const mayAdd = can(user, 'addSupply');
+
   return (
     <div className="overflow-hidden rounded-[10px] border border-fc-border bg-white">
       <div className="flex items-center justify-between border-b border-fc-border px-3.5 py-2.5">
@@ -45,8 +56,9 @@ export function SuppliesTable({ supplies, subtotalCents }: SuppliesTableProps) {
         </div>
         <Button
           variant="secondary"
-          disabled
-          title="Adding supplies is not part of this build yet"
+          disabled={!mayAdd}
+          onClick={() => setAddOpen(true)}
+          title={mayAdd ? 'Add a billable supply line' : 'Only admins can add supplies'}
           className="px-2.5 py-1 text-xs"
         >
           + Supply
@@ -64,6 +76,7 @@ export function SuppliesTable({ supplies, subtotalCents }: SuppliesTableProps) {
           </span>
         </div>
       )}
+      {mayAdd && <AddSupplyModal orderNumber={orderNumber} open={addOpen} onClose={() => setAddOpen(false)} />}
     </div>
   );
 }

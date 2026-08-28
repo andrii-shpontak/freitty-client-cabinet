@@ -1,10 +1,13 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import type { DashboardSummaryDto } from '@freitty/contracts';
+import type { DashboardActivityDto, DashboardSummaryDto } from '@freitty/contracts';
 import { apiFetch } from '../lib/api-client';
 import { queryKeys } from '../lib/query-keys';
+import { formatMoney } from '../lib/order-display';
+import { initials } from '../lib/user-display';
 import { useAuth } from '../features/auth/auth-context';
+import { TopbarSearch } from './topbar-search';
 
 const BREADCRUMB_LABELS: Record<string, string> = {
   dashboard: 'Dashboard',
@@ -27,16 +30,6 @@ function useBreadcrumbs(): Breadcrumb[] {
   }));
 }
 
-function initials(name: string): string {
-  return name
-    .split(' ')
-    .map((part) => part[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-}
-
 const NAV_LINK_CLASS = ({ isActive }: { isActive: boolean }) =>
   clsx(
     'flex items-center gap-2.5 border-l-[3px] px-5 py-2.5 text-sm',
@@ -57,6 +50,15 @@ export function AppShell() {
     staleTime: 60_000,
   });
   const needAttentionCount = summary?.needAttention.value;
+
+  // The mockup's topbar chip shows an account balance; this cabinet has no billing
+  // ledger, so it reports the spend the API can actually prove instead of inventing one.
+  const { data: activity } = useQuery({
+    queryKey: queryKeys.dashboard.activity('DAY'),
+    queryFn: () => apiFetch<DashboardActivityDto>('/dashboard/activity?granularity=DAY'),
+    staleTime: 60_000,
+  });
+  const spendCents = activity?.summary.spendTotalCents;
 
   return (
     <div className="grid min-h-screen grid-cols-[220px_1fr]">
@@ -97,33 +99,46 @@ export function AppShell() {
         </div>
       </aside>
 
-      <div className="flex flex-col bg-fc-bg">
+      {/* min-w-0: a grid item defaults to min-width:auto, so without this the
+          1fr track refuses to shrink below its content's min-content width and a
+          wide child (the seven-column pipeline board) widens the whole document
+          instead of scrolling inside its own overflow-x-auto container. */}
+      <div className="flex min-w-0 flex-col bg-fc-bg">
         <header className="flex items-center gap-4 border-b border-fc-border bg-white px-6 py-3">
-          <div className="flex max-w-[420px] flex-1 items-center gap-2 rounded-lg bg-fc-bg-alt px-3.5 py-2 text-[13px] text-fc-muted">
-            <span aria-hidden>🔍</span>
-            <span>Search orders, invoices, documents…</span>
-          </div>
+          <TopbarSearch />
           <div className="flex-1" />
-          <button
-            type="button"
-            title="Current balance · click → Billing"
+          <div
+            title="Total spend over the last 14 days. This cabinet has no billing balance."
             className="mr-1 flex items-center gap-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-[12px] font-bold text-[#B8142A]"
           >
-            <span>💳 $0</span>
-            <span className="text-[10px] font-semibold text-fc-red">Top up →</span>
-          </button>
-          <button
-            type="button"
-            aria-label="Notifications"
+            <span>💳 {spendCents === undefined ? '—' : formatMoney(spendCents)}</span>
+            <span className="text-[10px] font-semibold text-fc-red">Spend · 14 d</span>
+          </div>
+          <Link
+            to="/orders?tab=alerts"
+            aria-label={
+              needAttentionCount
+                ? `Notifications: ${needAttentionCount} orders need attention`
+                : 'Notifications: nothing needs attention'
+            }
+            title={
+              needAttentionCount
+                ? `${needAttentionCount} orders need attention`
+                : 'Nothing needs attention'
+            }
             className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-fc-bg-alt text-sm"
           >
             🔔
-            <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-fc-accent" />
-          </button>
+            {!!needAttentionCount && (
+              <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-fc-accent" />
+            )}
+          </Link>
           <button
             type="button"
+            disabled
             aria-label="Help"
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-fc-bg-alt text-sm"
+            title="Help centre is not part of this build."
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-fc-bg-alt text-sm disabled:cursor-not-allowed disabled:opacity-50"
           >
             ❓
           </button>

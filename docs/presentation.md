@@ -6,9 +6,9 @@ A walkthrough for the demo. Live app, then this document for the reasoning.
 
 Three screens — Dashboard, Order List, Order Detail — as a working web application with a
 TypeScript backend, a TypeScript frontend and PostgreSQL, deployed and reachable by link.
-All three are implemented, plus a fourth screen the plan committed to: a working
-**New Order** flow (type picker → form → review → create), including saving and resuming
-drafts.
+All three are implemented, plus a **New Order** flow the plan committed to (type picker →
+form → review → create, including saving and resuming drafts), a **Pipeline** kanban, a
+real **Settings** page, and a public read-only **share** page.
 
 Everything on screen comes from the API. There is no data hardcoded in the frontend.
 
@@ -121,15 +121,46 @@ deliberately different from what the tabs show.
 
 All list state lives in the URL, so a filtered view is shareable and the back button works.
 
-## 7. What is deliberately a stub
+## 7. Authorization is enforced, not decorative
 
-Per the plan: Chat, Share QR, BOL PDF, Settings, `+ Operation`, `+ Supply`, and the Pipeline
-kanban view. They render visibly disabled with a tooltip rather than pretending to work. The
-Pipeline tab names its seven columns so the intent is legible.
+Roles were read from the database but changed nothing. Now a global `RolesGuard` runs after
+`AuthGuard`, and the mockup's own rule — a client may only move an order `Draft → Ready` —
+is the rule the API enforces.
 
-The timeline (`🕘`) is **not** a stub — it reads `GET /orders/:number/timeline`.
+A `DISPATCHER` gets **403** on adding a billable supply and on any status transition other
+than `Draft → Ready`; an `ADMIN` gets through. The conditional rule lives in the service,
+where the actual transition is known, rather than being faked with a decorator. The frontend
+only *hides* what the server would reject — it is not the gate.
 
-## 8. Testing
+Related: `lineTotalCents` is computed server-side. A client that posts its own total has it
+ignored, and there is a test that posts a forged one to prove it.
+
+## 8. What used to be a stub, and now is not
+
+The first pass shipped a row of dead icons. They are real now:
+
+| Control | What it does |
+|---|---|
+| `💬` | Chat drawer over `GET`/`POST /orders/:n/comments`; the counter is live |
+| `📷` | Real thumbnails from seeded attachments, with a lightbox |
+| `+ Operation` | Posts a new operation and returns the refreshed order |
+| `+ Supply` | Admin-only; dollars in the form, integer cents on the wire |
+| `📷 Share QR` | Mints a signed 7-day token, renders a server-generated SVG QR |
+| `📥 BOL PDF` | A real PDF via `pdf-lib`, fetched as a blob so the bearer token still applies |
+| `⎔ Pipeline` | Seven columns, drag-and-drop limited by both the flow and the role |
+| Topbar search | A working input, not a decorative `<span>` |
+| Settings | Profile, company, hubs, live API status, sign out |
+
+Share links are worth a note: the token is signed with a distinct audience claim, so an
+access token cannot be replayed as a share token, and the public endpoint returns a
+deliberately narrow DTO — no money, no people, no internal notes. Invalid or expired tokens
+return **404**, not 401, so the endpoint does not confirm whether an order exists.
+
+Still deliberately disabled, with tooltips: `$`, `🖨`, `📦`, `✏️ Edit`, `❓ Help`.
+
+The timeline (`🕘`) was never a stub — it reads `GET /orders/:number/timeline`.
+
+## 9. Testing
 
 Not chasing coverage. Tests sit where a bug is expensive and invisible:
 
@@ -144,9 +175,59 @@ Order-number generation is worth a mention: it takes a Postgres advisory lock in
 same transaction as the insert, so two simultaneous creates cannot claim the same
 `FR00XXXX`. It is tested with five concurrent creates.
 
-## 9. What I would do next
+103 unit tests in total. But the more interesting number is **19 end-to-end specs**, because
+of what they caught.
 
-- Pipeline kanban with role-limited drag-and-drop (client can only move Draft → Ready).
-- Real file upload for order photos; they are placeholder tiles today.
-- Code-split the frontend bundle — Recharts dominates it.
-- Move `Comment` and `Attachment` from counts to actual working features.
+The honest confession from the first pass was that the UI had **never been opened in a
+browser**. Typecheck, lint and `vite build` all pass on a page that renders blank. So the
+project now carries a Playwright suite that drives real Chromium over every screen, and each
+spec asserts on rendered content *and* on the absence of runtime errors — uncaught
+exceptions, `console.error`, and any response ≥ 400 — plus that nothing scrolls sideways.
+
+It immediately found things no other check could:
+
+- The **Pipeline board widened the document by 810px**. The seven columns had
+  `overflow-x-auto`, but a CSS grid track defaults to `min-width: auto` and refuses to shrink
+  below its content, so the container never scrolled — the page did.
+- The dashboard **defaulted to a `MONTH` view** in which half the buckets were empty (the
+  seed spans ten weeks), which flattened the spend area onto the axis so it read as scattered
+  dots. `CW` is the mockup's default and the only granularity the seed pins invariants to.
+- `⭐ Best week:` was **hardcoded regardless of granularity**, so the monthly view announced
+  "Best week: Aug 2026".
+
+And the API's own curl pass found a fourth: Fastify caps route params at 100 characters, so
+`GET /orders/shared/<jwt>` returned **414** and the share feature could not have worked at
+all in production.
+
+## 10. Deployment
+
+The Dockerfile existed but had **never been built**, and did not build. Four separate
+defects, all of which only a real `docker build` could reveal: a workspace manifest missing
+from the `deps` stage, an `ENOENT` from `process.loadEnvFile?.('.env')` (the `?.` guards the
+method being undefined, not the file being absent), `prisma generate` refusing to run without
+a `DATABASE_URL` it never connects to, and no `.dockerignore` at the build-context root — so
+`COPY . .` was pasting the host's `node_modules` over the container's install.
+
+The image now builds and serves a healthy `/api/v1/health` against a real Postgres, with
+dev-login, RBAC, the pipeline, the BOL PDF and the public share endpoint all exercised inside
+the container. The CI workflow — which had also never run, and would have failed on that same
+`ENOENT` — is fixed and gained a job that builds the image on every push.
+
+One deliberate change: the container no longer seeds on every boot. `seed.ts` opens with
+`deleteMany()` across every table, so auto-seeding "when the database looks empty" makes a
+destructive action conditional on a read that can be wrong. It is now an explicit
+`SEED_ON_BOOT` flag, set for the first deploy and removed after.
+
+**What is honestly not done:** the deploy itself. There is no git remote on this repo and no
+Railway or Vercel credentials in this environment. `docs/plans/deploy-runbook.md` is the
+step-by-step procedure, including the ordering trap that the Vercel domain is not known until
+after the first web deploy but must be in the API's `CORS_ORIGINS`.
+
+## 11. What I would do next
+
+- Real file upload for order photos; today they are seeded SVG tiles.
+- Let `GET /orders/pipeline` accept the list filters, so the board narrows like the other
+  two views instead of always showing the whole pipeline.
+- A keyboard path for advancing a card, so the kanban is not pointer-only.
+- Prune the Docker runtime stage; it currently ships dev dependencies because
+  `prisma db seed` needs `tsx` and the Prisma CLI.

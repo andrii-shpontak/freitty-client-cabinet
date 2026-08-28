@@ -22,4 +22,7 @@ export const queryKeys = {
   auth: {
     me: () => ['auth', 'me'] as const,
   },
+  health: {
+    all: () => ['health'] as const,
+  },
 } as const;

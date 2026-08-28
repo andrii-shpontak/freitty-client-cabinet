@@ -13,6 +13,128 @@ function assertEqual(label: string, actual: number, expected: number) {
   }
 }
 
+function assertAtLeast(label: string, actual: number, minimum: number) {
+  if (actual < minimum) {
+    throw new Error(`[seed] invariant failed: ${label} = ${actual}, expected >= ${minimum}`);
+  }
+}
+
+// Every attachment has to be a self-contained image: the demo has no upload
+// endpoint and no object storage, so a URL pointing anywhere else renders as a
+// broken thumbnail. The size cap keeps the inline SVGs from bloating the row.
+const MAX_PHOTO_URL_LENGTH = 1500;
+
+async function assertPhotosAndComments(tx: Prisma.TransactionClient) {
+  const attachments = await tx.attachment.findMany({
+    select: { url: true, label: true, orderId: true, operationId: true },
+  });
+  assertAtLeast('Attachment rows', attachments.length, 20);
+  for (const attachment of attachments) {
+    if (!attachment.url.startsWith('data:image/svg+xml')) {
+      throw new Error(
+        `[seed] invariant failed: attachment "${attachment.label}" is not a data-URI`,
+      );
+    }
+    if (attachment.url.length > MAX_PHOTO_URL_LENGTH) {
+      throw new Error(
+        `[seed] invariant failed: attachment "${attachment.label}" url is ${attachment.url.length} ` +
+          `chars, expected <= ${MAX_PHOTO_URL_LENGTH}`,
+      );
+    }
+    if (Boolean(attachment.orderId) === Boolean(attachment.operationId)) {
+      throw new Error(
+        `[seed] invariant failed: attachment "${attachment.label}" must hang off exactly one of ` +
+          'orderId (Warehouse-note strip, "📷 n/5") or operationId (operations table)',
+      );
+    }
+  }
+
+  assertAtLeast('Comment rows', await tx.comment.count(), 8);
+
+  // The operations table prints `photoCount` verbatim, so it must equal the
+  // number of attachments that really exist for that operation.
+  const operations = await tx.operation.findMany({
+    select: { id: true, kind: true, photoCount: true, order: { select: { number: true } } },
+  });
+  for (const operation of operations) {
+    const real = await tx.attachment.count({ where: { operationId: operation.id } });
+    if (real !== operation.photoCount) {
+      throw new Error(
+        `[seed] invariant failed: ${operation.order.number} ${operation.kind} photoCount = ` +
+          `${operation.photoCount} but has ${real} attachments`,
+      );
+    }
+  }
+
+  // Spec §4 / the mockup pin FR001383's per-operation photo counters exactly.
+  const expectedFr001383Photos: Record<string, number> = {
+    UNLOADING: 4,
+    DISPOSAL: 2,
+    RESTACK: 1,
+    LOADING: 0,
+  };
+  for (const operation of operations.filter((o) => o.order.number === 'FR001383')) {
+    assertEqual(
+      `FR001383 ${operation.kind} photoCount`,
+      operation.photoCount,
+      expectedFr001383Photos[operation.kind] ?? -1,
+    );
+  }
+
+  // 5 order-level photos is what makes the Warehouse-note strip render the
+  // mockup's "📷 📷 +3" and the icon bar "📷 5/5".
+  assertEqual(
+    'FR001383 order-level photos',
+    await tx.attachment.count({ where: { order: { number: 'FR001383' } } }),
+    5,
+  );
+
+  // FR001674 carries MISSING_PHOTO — the alert only means something while the
+  // order really has no photos.
+  assertEqual(
+    'FR001674 photos (MISSING_PHOTO alert)',
+    await tx.attachment.count({ where: { order: { number: 'FR001674' } } }),
+    0,
+  );
+}
+
+async function assertOrderDetailCoverage(tx: Prisma.TransactionClient) {
+  const supplies = await tx.supply.findMany({
+    select: {
+      sku: true,
+      qty: true,
+      unitPriceCents: true,
+      lineTotalCents: true,
+      order: { select: { number: true } },
+    },
+  });
+  assertAtLeast('Supply rows', supplies.length, 8);
+  for (const supply of supplies) {
+    const expected = supply.qty * supply.unitPriceCents;
+    if (supply.lineTotalCents !== expected) {
+      throw new Error(
+        `[seed] invariant failed: ${supply.order.number} supply "${supply.sku}" lineTotalCents = ` +
+          `${supply.lineTotalCents}, expected qty * unitPrice = ${expected}`,
+      );
+    }
+  }
+  const ordersWithSupplies = new Set(supplies.map((s) => s.order.number));
+  assertAtLeast('orders carrying supplies', ordersWithSupplies.size, 4);
+
+  // "Complete" means the order tells a warehouse story rather than a bare
+  // LOADING row generated for the activity chart: a real receiving flow plus a
+  // warehouse note. FR001383 was the only such order before this pass.
+  const withFullFlow = await tx.order.count({
+    where: {
+      warehouseNote: { not: null },
+      dock: { not: null },
+      operations: { some: { kind: 'UNLOADING' } },
+      AND: [{ operations: { some: { kind: 'RESTACK' } } }],
+    },
+  });
+  assertAtLeast('orders with a full receiving flow (unload + restack + note)', withFullFlow, 4);
+}
+
 export async function assertSeedInvariants(tx: Prisma.TransactionClient) {
   const all = await tx.order.count();
   assertEqual('order tab "all"', all, 27);
@@ -127,12 +249,17 @@ export async function assertSeedInvariants(tx: Prisma.TransactionClient) {
     );
   }
 
+  await assertPhotosAndComments(tx);
+  await assertOrderDetailCoverage(tx);
+
   // eslint-disable-next-line no-console
   console.log(
     `[seed] all invariants passed — Completed(30d)=${completedLoads30d}, ` +
       `weekly LOADING counts=${JSON.stringify([...weekLoadingCounts.entries()])}, ` +
       `completed growth (trailing4w ${trailing4wLoads} vs previous4w ${previous4wLoads})=+${completedGrowthPct.toFixed(1)}%, ` +
       `peak spend week=W7 (${maxSpend}c), spend growth=+${spendGrowthPct.toFixed(1)}%, ` +
-      `active within 7 days=${activeWithinTrailing7Days}`,
+      `active within 7 days=${activeWithinTrailing7Days}, ` +
+      `attachments=${await tx.attachment.count()}, comments=${await tx.comment.count()}, ` +
+      `supplies=${await tx.supply.count()}, operations=${await tx.operation.count()}`,
   );
 }

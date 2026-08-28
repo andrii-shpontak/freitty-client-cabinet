@@ -9,7 +9,12 @@ import { AppModule } from './app.module';
 import type { Env } from './config/env.schema';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+  // Fastify caps a single route parameter at 100 characters by default, which is shorter than
+  // the signed share token in GET /orders/shared/:token — without this the route answers 414.
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule,
+    new FastifyAdapter({ maxParamLength: 512 }),
+  );
   const config = app.get(ConfigService<Env, true>);
 
   await app.register(cookie);

@@ -1,19 +1,47 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import type { Prisma } from '@prisma/client';
-import type {
-  CreateOrderInput,
-  OrderDetailDto,
-  OrderListItemDto,
-  OrderListQuery,
-  OrderTimelineEntryDto,
-  TabCounts,
-  UpdateOrderInput,
+import {
+  PIPELINE_COLUMNS,
+  type CommentDto,
+  type CreateCommentInput,
+  type CreateOperationInput,
+  type CreateOrderInput,
+  type CreateSupplyInput,
+  type OrderDetailDto,
+  type OrderListItemDto,
+  type OrderListQuery,
+  type OrderTimelineEntryDto,
+  type PipelineResponse,
+  type ShareLinkDto,
+  type SharedOrderDto,
+  type TabCounts,
+  type UpdateOrderInput,
+  type UpdateOrderStatusInput,
 } from '@freitty/contracts';
+import QRCode from 'qrcode';
 import type { AuthenticatedUser } from '../common/guards/auth.guard';
+import type { Env } from '../config/env.schema';
 import { PrismaService } from '../prisma/prisma.service';
+import { buildBolPdf } from './order-bol-pdf';
 import { buildCommonWhere, buildListWhere, computeTabCounts } from './order-filters';
-import { toOrderDetailDto, toOrderListItemDto, toOrderTimelineEntryDto } from './order-dto.mapper';
+import {
+  toCommentDto,
+  toOrderDetailDto,
+  toOrderListItemDto,
+  toOrderTimelineEntryDto,
+  toSharedOrderDto,
+} from './order-dto.mapper';
 import { nextDraftNumber, nextOrderNumber } from './order-number';
+import { SHARE_TOKEN_TTL_SECONDS, signShareToken, verifyShareToken } from './order-share-token';
+import { canRoleTransition, checkTransition, statusLabel } from './order-status-flow';
 
 const listInclude = {
   hub: true,
@@ -66,6 +94,24 @@ function mapDetailRow(row: OrderDetailRow): OrderDetailDto {
   });
 }
 
+/**
+ * A draft carries a placeholder DRAFT-00N number; leaving DRAFT promotes it into the real
+ * FR00XXXX sequence, so a READY order is never left labelled "DRAFT-". Shared by POST
+ * /orders/:number/submit and the DRAFT -> READY case of POST /orders/:number/status, which
+ * differ only in the event they record. Returns the order's new number.
+ */
+async function promoteDraftToReady(tx: Prisma.TransactionClient, orderId: string): Promise<string> {
+  const nextNumber = await nextOrderNumber(tx);
+  await tx.order.update({ where: { id: orderId }, data: { status: 'READY', number: nextNumber } });
+
+  const subOrders = await tx.subOrder.findMany({ where: { orderId }, orderBy: { sortIndex: 'asc' } });
+  await Promise.all(
+    subOrders.map((sub, index) => tx.subOrder.update({ where: { id: sub.id }, data: { code: `${nextNumber}-${index + 1}` } })),
+  );
+
+  return nextNumber;
+}
+
 export interface OrderListResult {
   items: OrderListItemDto[];
   total: number;
@@ -74,9 +120,21 @@ export interface OrderListResult {
   tabCounts: TabCounts;
 }
 
+export interface BolPdfResult {
+  filename: string;
+  bytes: Uint8Array;
+}
+
+// A kanban column shows a working set, not the whole backlog; `total` still reports the real count.
+const PIPELINE_ORDERS_PER_COLUMN = 20;
+
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService<Env, true>,
+  ) {}
 
   async listOrders(query: OrderListQuery, user: AuthenticatedUser): Promise<OrderListResult> {
     const commonWhere = buildCommonWhere(query, user.companyId);
@@ -256,25 +314,8 @@ export class OrdersService {
     if (!existing) throw new NotFoundException(`Order ${number} not found`);
     if (existing.status !== 'DRAFT') throw new ConflictException('Only draft orders can be submitted');
 
-    // A draft carries a placeholder DRAFT-00N number; submitting it promotes the order
-    // into the real FR00XXXX sequence, so a READY order is never left labelled "DRAFT-".
     const submittedNumber = await this.prisma.$transaction(async (tx) => {
-      const nextNumber = await nextOrderNumber(tx);
-      await tx.order.update({
-        where: { id: existing.id },
-        data: { status: 'READY', number: nextNumber },
-      });
-      await tx.subOrder.findMany({ where: { orderId: existing.id }, orderBy: { sortIndex: 'asc' } }).then(
-        (subOrders) =>
-          Promise.all(
-            subOrders.map((sub, index) =>
-              tx.subOrder.update({
-                where: { id: sub.id },
-                data: { code: `${nextNumber}-${index + 1}` },
-              }),
-            ),
-          ),
-      );
+      const nextNumber = await promoteDraftToReady(tx, existing.id);
       await tx.orderEvent.create({
         data: {
           orderId: existing.id,
@@ -288,5 +329,216 @@ export class OrdersService {
     });
 
     return this.getOrderDetail(submittedNumber);
+  }
+
+  async getComments(number: string): Promise<CommentDto[]> {
+    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
+    if (!order) throw new NotFoundException(`Order ${number} not found`);
+
+    const comments = await this.prisma.comment.findMany({
+      where: { orderId: order.id },
+      include: { user: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return comments.map((comment) => toCommentDto(comment, comment.user));
+  }
+
+  async addComment(number: string, input: CreateCommentInput, user: AuthenticatedUser): Promise<CommentDto> {
+    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
+    if (!order) throw new NotFoundException(`Order ${number} not found`);
+
+    const comment = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.comment.create({
+        data: { orderId: order.id, userId: user.id, body: input.body },
+        include: { user: true },
+      });
+      await tx.orderEvent.create({
+        data: {
+          orderId: order.id,
+          kind: 'NOTE_ADDED',
+          label: `Comment added by ${created.user.shortCode}`,
+          occurredAt: created.createdAt,
+          actorId: user.id,
+        },
+      });
+      return created;
+    });
+
+    return toCommentDto(comment, comment.user);
+  }
+
+  async addOperation(number: string, input: CreateOperationInput, user: AuthenticatedUser): Promise<OrderDetailDto> {
+    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
+    if (!order) throw new NotFoundException(`Order ${number} not found`);
+
+    const appliedAt = input.appliedAt ? new Date(input.appliedAt) : new Date();
+
+    await this.prisma.$transaction(async (tx) => {
+      const last = await tx.operation.findFirst({
+        where: { orderId: order.id },
+        orderBy: { sortIndex: 'desc' },
+        select: { sortIndex: true },
+      });
+      await tx.operation.create({
+        data: {
+          orderId: order.id,
+          kind: input.kind,
+          trailer: input.trailer,
+          qty: input.qty,
+          unitType: input.unitType,
+          appliedAt,
+          billable: input.billable ?? false,
+          sortIndex: (last?.sortIndex ?? -1) + 1,
+        },
+      });
+      await tx.orderEvent.create({
+        data: {
+          orderId: order.id,
+          kind: 'OPERATION_ADDED',
+          label: `${input.kind} ${input.qty} recorded`,
+          occurredAt: appliedAt,
+          actorId: user.id,
+        },
+      });
+    });
+
+    return this.getOrderDetail(number);
+  }
+
+  async addSupply(number: string, input: CreateSupplyInput): Promise<OrderDetailDto> {
+    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
+    if (!order) throw new NotFoundException(`Order ${number} not found`);
+
+    await this.prisma.$transaction(async (tx) => {
+      const last = await tx.supply.findFirst({
+        where: { orderId: order.id },
+        orderBy: { sortIndex: 'desc' },
+        select: { sortIndex: true },
+      });
+      await tx.supply.create({
+        data: {
+          orderId: order.id,
+          sku: input.sku,
+          category: input.category,
+          qty: input.qty,
+          unitPriceCents: input.unitPriceCents,
+          // Derived here and never accepted from the client: a line total is money.
+          lineTotalCents: input.qty * input.unitPriceCents,
+          sortIndex: (last?.sortIndex ?? -1) + 1,
+        },
+      });
+      const subtotal = await tx.supply.aggregate({
+        where: { orderId: order.id },
+        _sum: { lineTotalCents: true },
+      });
+      await tx.order.update({
+        where: { id: order.id },
+        data: { totalCents: subtotal._sum.lineTotalCents ?? 0 },
+      });
+    });
+
+    return this.getOrderDetail(number);
+  }
+
+  async changeStatus(number: string, input: UpdateOrderStatusInput, user: AuthenticatedUser): Promise<OrderDetailDto> {
+    const existing = await this.prisma.order.findUnique({ where: { number } });
+    if (!existing) throw new NotFoundException(`Order ${number} not found`);
+
+    const transition = checkTransition(existing.type, existing.status, input.status);
+    if (!transition.ok) throw new BadRequestException(transition.reason);
+
+    // Role check comes after the transition check so a dispatcher attempting an illegal move
+    // is told the move is illegal rather than that they lack the role for it.
+    if (!canRoleTransition(user.role, existing.status, input.status)) {
+      throw new ForbiddenException(
+        `Your role may only move an order from ${statusLabel('DRAFT')} to ${statusLabel('READY')}`,
+      );
+    }
+
+    const resultingNumber = await this.prisma.$transaction(async (tx) => {
+      const isDraftPromotion = existing.status === 'DRAFT' && input.status === 'READY';
+      const nextNumber = isDraftPromotion
+        ? await promoteDraftToReady(tx, existing.id)
+        : await tx.order.update({ where: { id: existing.id }, data: { status: input.status } }).then((o) => o.number);
+
+      await tx.orderEvent.create({
+        data: {
+          orderId: existing.id,
+          kind: 'STATUS_CHANGED',
+          label: `Status changed to ${statusLabel(input.status)}`,
+          occurredAt: new Date(),
+          actorId: user.id,
+        },
+      });
+      return nextNumber;
+    });
+
+    return this.getOrderDetail(resultingNumber);
+  }
+
+  async getPipeline(user: AuthenticatedUser): Promise<PipelineResponse> {
+    const columns = await Promise.all(
+      PIPELINE_COLUMNS.map(async (status) => {
+        const where = { companyId: user.companyId, status };
+        const [rows, total] = await Promise.all([
+          this.prisma.order.findMany({
+            where,
+            include: listInclude,
+            orderBy: [{ scheduledAt: 'desc' }, { number: 'desc' }],
+            take: PIPELINE_ORDERS_PER_COLUMN,
+          }),
+          this.prisma.order.count({ where }),
+        ]);
+        return { status, label: statusLabel(status), total, orders: rows.map(mapListRow) };
+      }),
+    );
+
+    return { columns };
+  }
+
+  async createShareLink(number: string): Promise<ShareLinkDto> {
+    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true, number: true } });
+    if (!order) throw new NotFoundException(`Order ${number} not found`);
+
+    const token = signShareToken(this.jwtService, this.jwtSecret(), order.number, order.id);
+    const url = `${this.webOrigin()}/share/${token}`;
+
+    return {
+      url,
+      expiresAt: new Date(Date.now() + SHARE_TOKEN_TTL_SECONDS * 1000).toISOString(),
+      qrSvg: await QRCode.toString(url, { type: 'svg', margin: 1, width: 240 }),
+    };
+  }
+
+  async getSharedOrder(token: string): Promise<SharedOrderDto> {
+    const payload = verifyShareToken(this.jwtService, this.jwtSecret(), token);
+    // A bad or expired token must not reveal whether the order exists, so both failures are 404.
+    if (!payload) throw new NotFoundException('Share link is invalid or has expired');
+
+    const order = await this.prisma.order.findUnique({
+      where: { id: payload.sub },
+      include: { hub: true, carrier: true, subOrders: { orderBy: { sortIndex: 'asc' } } },
+    });
+    if (!order) throw new NotFoundException('Share link is invalid or has expired');
+
+    return toSharedOrderDto({ order, hub: order.hub, carrier: order.carrier, subOrders: order.subOrders });
+  }
+
+  async buildBol(number: string): Promise<BolPdfResult> {
+    const row = await this.prisma.order.findUnique({ where: { number }, include: detailInclude });
+    if (!row) throw new NotFoundException(`Order ${number} not found`);
+
+    const bytes = await buildBolPdf(mapDetailRow(row), row.hub.address);
+    return { filename: `bol-${row.number}.pdf`, bytes };
+  }
+
+  private jwtSecret(): string {
+    return this.configService.get('JWT_SECRET', { infer: true });
+  }
+
+  /** Share URLs point at the browser app, whose origin is the first configured CORS origin. */
+  private webOrigin(): string {
+    const origins = this.configService.get('CORS_ORIGINS', { infer: true }).split(',');
+    return (origins[0] ?? '').trim().replace(/\/$/, '');
   }
 }

@@ -1,8 +1,10 @@
-import type { Carrier, Hub, Order, OrderEvent, SubOrder, User } from '@prisma/client';
+import type { Carrier, Comment, Hub, Order, OrderEvent, SubOrder, User } from '@prisma/client';
 import type {
+  CommentDto,
   OrderDetailDto,
   OrderListItemDto,
   OrderTimelineEntryDto,
+  SharedOrderDto,
   SubOrderDto,
   TrailerType,
   UnitType,
@@ -184,6 +186,40 @@ export function toOrderDetailDto(input: DetailMappingInput): OrderDetailDto {
     totals: { supplySubtotalCents, totalCents: order.totalCents },
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     invoiceNumber: order.invoiceNumber ?? null,
+  };
+}
+
+interface SharedMappingInput {
+  order: Order;
+  hub: Hub;
+  carrier: Carrier | null;
+  subOrders: SubOrder[];
+}
+
+/** Share-link projection: shipment identity only — no money, no people, no internal notes. */
+export function toSharedOrderDto(input: SharedMappingInput): SharedOrderDto {
+  const { order, hub, carrier, subOrders } = input;
+  return {
+    number: order.number,
+    type: order.type,
+    status: order.status,
+    refN: order.refN ?? null,
+    hubName: hub.name,
+    scheduledAt: order.scheduledAt.toISOString(),
+    qtyLabel: formatQtyLabel(order),
+    destination: order.destination ?? null,
+    carrierLabel: carrierLabelOf(order, carrier),
+    trailerSummary: trailerSummaryOf(order),
+    subOrders: subOrders.map(toSubOrderDto),
+  };
+}
+
+export function toCommentDto(comment: Comment, author: User): CommentDto {
+  return {
+    id: comment.id,
+    body: comment.body,
+    createdAt: comment.createdAt.toISOString(),
+    author: { shortCode: author.shortCode, name: author.name, avatarUrl: author.avatarUrl ?? null },
   };
 }
 

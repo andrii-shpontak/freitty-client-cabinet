@@ -224,3 +224,98 @@ export const orderListResponseSchema = z.object({
   tabCounts: tabCountsSchema,
 });
 export type OrderListResponse = z.infer<typeof orderListResponseSchema>;
+
+
+export const commentAuthorSchema = z.object({
+  shortCode: z.string(),
+  name: z.string(),
+  avatarUrl: z.string().nullable(),
+});
+
+export const commentDtoSchema = z.object({
+  id: z.string(),
+  body: z.string(),
+  createdAt: isoDateTimeSchema,
+  author: commentAuthorSchema,
+});
+export type CommentDto = z.infer<typeof commentDtoSchema>;
+
+export const createCommentInputSchema = z.object({
+  body: z.string().trim().min(1, 'Comment cannot be empty').max(2000),
+});
+export type CreateCommentInput = z.infer<typeof createCommentInputSchema>;
+
+export const createOperationInputSchema = z.object({
+  kind: operationKindSchema,
+  trailer: z.string().trim().min(1).max(40).optional(),
+  qty: z.number().int().positive(),
+  unitType: unitTypeSchema,
+  appliedAt: isoDateTimeSchema.optional(),
+  billable: z.boolean().optional(),
+});
+export type CreateOperationInput = z.infer<typeof createOperationInputSchema>;
+
+export const createSupplyInputSchema = z.object({
+  sku: z.string().trim().min(1).max(60),
+  category: supplyCategorySchema,
+  qty: z.number().int().positive(),
+  unitPriceCents: z.number().int().nonnegative(),
+});
+export type CreateSupplyInput = z.infer<typeof createSupplyInputSchema>;
+
+export const updateOrderStatusInputSchema = z.object({
+  status: orderStatusSchema,
+});
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusInputSchema>;
+
+
+// The seven mockup columns, in board order. DRAFT and CLOSED are the ends of the
+// flow; the five between them are the operational states.
+export const PIPELINE_COLUMNS = [
+  'DRAFT',
+  'READY',
+  'IN_PROGRESS',
+  'CONSOLIDATED',
+  'IN_TRANSIT',
+  'DECONSOLIDATED',
+  'CLOSED',
+] as const;
+
+export const pipelineColumnDtoSchema = z.object({
+  status: orderStatusSchema,
+  label: z.string(),
+  total: z.number(),
+  orders: z.array(orderListItemDtoSchema),
+});
+export type PipelineColumnDto = z.infer<typeof pipelineColumnDtoSchema>;
+
+export const pipelineResponseSchema = z.object({
+  columns: z.array(pipelineColumnDtoSchema),
+});
+export type PipelineResponse = z.infer<typeof pipelineResponseSchema>;
+
+
+export const shareLinkDtoSchema = z.object({
+  url: z.string(),
+  expiresAt: isoDateTimeSchema,
+  // Inline SVG markup so the client can render the code without a QR library.
+  qrSvg: z.string(),
+});
+export type ShareLinkDto = z.infer<typeof shareLinkDtoSchema>;
+
+// What an unauthenticated holder of a share link is allowed to see: enough to
+// identify the shipment, nothing about money, people or internal notes.
+export const sharedOrderDtoSchema = z.object({
+  number: z.string(),
+  type: orderTypeSchema,
+  status: orderStatusSchema,
+  refN: z.string().nullable(),
+  hubName: z.string(),
+  scheduledAt: isoDateTimeSchema,
+  qtyLabel: z.string(),
+  destination: z.string().nullable(),
+  carrierLabel: z.string(),
+  trailerSummary: z.string().nullable(),
+  subOrders: z.array(subOrderDtoSchema),
+});
+export type SharedOrderDto = z.infer<typeof sharedOrderDtoSchema>;

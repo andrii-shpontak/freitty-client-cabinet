@@ -1,8 +1,11 @@
 import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import { createSupplyInputSchema, sharedOrderDtoSchema } from '@freitty/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Env } from '../config/env.schema';
 import type { AuthenticatedUser } from '../common/guards/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { SHARE_TOKEN_AUDIENCE } from './order-share-token';
 import { OrdersService } from './orders.service';
 
 // Integration tests against the real seeded Postgres instance (port 5435) — per project decision,
@@ -11,26 +14,26 @@ import { OrdersService } from './orders.service';
 // test Company/Hub/Carrier/User set (ORDTEST_ prefix) so results never depend on seed row
 // ordering or on the seed run having completed, and everything is torn down in afterAll.
 describe('OrdersService (integration)', () => {
-  const prisma = new PrismaService(
-    new ConfigService<Env, true>({
-      DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql://freitty:freitty@localhost:5435/freitty?schema=public',
-      PORT: 3001,
-      JWT_SECRET: 'test-secret',
-      JWT_ACCESS_TTL: '15m',
-      REFRESH_TTL_DAYS: 30,
-      GOOGLE_CLIENT_ID: '',
-      AUTH_DEV_LOGIN_ENABLED: true,
-      CORS_ORIGINS: 'http://localhost:5173',
-      NODE_ENV: 'test',
-    } as Env),
-  );
-  const ordersService = new OrdersService(prisma);
+  const configService = new ConfigService<Env, true>({
+    DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql://freitty:freitty@localhost:5435/freitty?schema=public',
+    PORT: 3001,
+    JWT_SECRET: 'test-secret',
+    JWT_ACCESS_TTL: '15m',
+    REFRESH_TTL_DAYS: 30,
+    GOOGLE_CLIENT_ID: '',
+    AUTH_DEV_LOGIN_ENABLED: true,
+    CORS_ORIGINS: 'http://localhost:5173',
+    NODE_ENV: 'test',
+  } as Env);
+  const prisma = new PrismaService(configService);
+  const ordersService = new OrdersService(prisma, new JwtService({ secret: 'test-secret' }), configService);
 
   let companyId: string;
   let hubA: { id: string; code: string };
   let hubB: { id: string; code: string };
   let carrierId: string;
   let user: AuthenticatedUser;
+  let dispatcher: AuthenticatedUser;
   const now = new Date();
   const daysAgo = (n: number) => new Date(now.getTime() - n * 24 * 60 * 60 * 1000);
 
@@ -56,6 +59,17 @@ describe('OrdersService (integration)', () => {
       data: { email: 'ordtest-admin@test.local', name: 'ORDTEST Admin', shortCode: 'OT1', role: 'ADMIN', companyId },
     });
     user = { id: creator.id, email: creator.email, role: creator.role, companyId };
+
+    const dispatcherRow = await prisma.user.create({
+      data: {
+        email: 'ordtest-dispatcher@test.local',
+        name: 'ORDTEST Dispatcher',
+        shortCode: 'OT2',
+        role: 'DISPATCHER',
+        companyId,
+      },
+    });
+    dispatcher = { id: dispatcherRow.id, email: dispatcherRow.email, role: dispatcherRow.role, companyId };
 
     const orderDefaults = { companyId, createdById: creator.id, unitType: 'STANDARD' as const };
 
@@ -359,6 +373,345 @@ describe('OrdersService (integration)', () => {
       expect(created.number).toMatch(/^DRAFT-\d{3}$/);
       expect(created.status).toBe('DRAFT');
       expect(created.isDraft).toBe(true);
+    });
+  });
+
+  // --- Status transitions, supplies, chat, share ------------------------------
+
+  describe('changeStatus', () => {
+    const createdOrderIds: string[] = [];
+
+    async function makeOrder(
+      overrides: { type?: 'CROSS_DOCK' | 'CONSOLIDATION'; status?: 'DRAFT' | 'READY' | 'IN_PROGRESS' | 'CONSOLIDATED' | 'IN_TRANSIT' | 'DECONSOLIDATED' | 'CLOSED'; number: string },
+    ) {
+      const order = await prisma.order.create({
+        data: {
+          companyId,
+          createdById: user.id,
+          unitType: 'STANDARD',
+          number: overrides.number,
+          type: overrides.type ?? 'CROSS_DOCK',
+          status: overrides.status ?? 'READY',
+          hubId: hubA.id,
+          refN: `${overrides.number}-REF`,
+          scheduledAt: now,
+          declaredQty: 4,
+        },
+      });
+      createdOrderIds.push(order.id);
+      return order;
+    }
+
+    afterAll(async () => {
+      await prisma.order.deleteMany({ where: { id: { in: createdOrderIds } } });
+    });
+
+    it('advances one step along the cross-dock flow and records a STATUS_CHANGED event', async () => {
+      const order = await makeOrder({ number: 'TESTSTAT-001', status: 'READY' });
+      const updated = await ordersService.changeStatus(order.number, { status: 'IN_PROGRESS' }, user);
+      expect(updated.status).toBe('IN_PROGRESS');
+
+      const timeline = await ordersService.getTimeline(order.number);
+      expect(timeline[0]).toMatchObject({ kind: 'STATUS_CHANGED', label: 'Status changed to In Progress' });
+    });
+
+    it('lets a cross-dock order skip CONSOLIDATED and go straight to IN_TRANSIT', async () => {
+      const order = await makeOrder({ number: 'TESTSTAT-002', status: 'IN_PROGRESS' });
+      await expect(ordersService.changeStatus(order.number, { status: 'CONSOLIDATED' }, user)).rejects.toThrow(
+        /does not apply to a cross-dock order/,
+      );
+      const updated = await ordersService.changeStatus(order.number, { status: 'IN_TRANSIT' }, user);
+      expect(updated.status).toBe('IN_TRANSIT');
+    });
+
+    it('requires a consolidation order to pass through CONSOLIDATED', async () => {
+      const order = await makeOrder({ number: 'TESTSTAT-003', type: 'CONSOLIDATION', status: 'IN_PROGRESS' });
+      await expect(ordersService.changeStatus(order.number, { status: 'IN_TRANSIT' }, user)).rejects.toThrow(
+        /the next step is Consolidated/,
+      );
+      const updated = await ordersService.changeStatus(order.number, { status: 'CONSOLIDATED' }, user);
+      expect(updated.status).toBe('CONSOLIDATED');
+    });
+
+    it('rejects skipping ahead, moving backwards, and re-setting the same status', async () => {
+      const order = await makeOrder({ number: 'TESTSTAT-004', status: 'IN_PROGRESS' });
+      await expect(ordersService.changeStatus(order.number, { status: 'CLOSED' }, user)).rejects.toThrow(/next step/);
+      await expect(ordersService.changeStatus(order.number, { status: 'READY' }, user)).rejects.toThrow(/next step/);
+      await expect(ordersService.changeStatus(order.number, { status: 'IN_PROGRESS' }, user)).rejects.toThrow(
+        /already In Progress/,
+      );
+    });
+
+    it('refuses to move a CLOSED order any further', async () => {
+      const order = await makeOrder({ number: 'TESTSTAT-005', status: 'CLOSED' });
+      await expect(ordersService.changeStatus(order.number, { status: 'IN_TRANSIT' }, user)).rejects.toThrow(
+        /cannot be moved further/,
+      );
+    });
+
+    it('promotes a DRAFT into the FR sequence and renumbers its sub-orders, for either role', async () => {
+      const draft = await prisma.order.create({
+        data: {
+          companyId,
+          createdById: user.id,
+          unitType: 'STANDARD',
+          number: 'DRAFT-STAT-01',
+          type: 'CONSOLIDATION',
+          status: 'DRAFT',
+          hubId: hubA.id,
+          scheduledAt: now,
+          declaredQty: 9,
+          subOrders: {
+            create: [
+              { code: 'DRAFT-STAT-01-1', refN: 'STATSUB-1', palletQty: 3, sortIndex: 0 },
+              { code: 'DRAFT-STAT-01-2', refN: 'STATSUB-2', palletQty: 6, sortIndex: 1 },
+            ],
+          },
+        },
+      });
+      createdOrderIds.push(draft.id);
+
+      const promoted = await ordersService.changeStatus(draft.number, { status: 'READY' }, dispatcher);
+      expect(promoted.status).toBe('READY');
+      expect(promoted.number).toMatch(/^FR\d{6}$/);
+      expect(promoted.subOrders.map((s) => s.code)).toEqual([`${promoted.number}-1`, `${promoted.number}-2`]);
+    });
+
+    it('forbids a DISPATCHER any transition other than DRAFT -> READY, while an ADMIN may make it', async () => {
+      const order = await makeOrder({ number: 'TESTSTAT-006', status: 'READY' });
+      await expect(ordersService.changeStatus(order.number, { status: 'IN_PROGRESS' }, dispatcher)).rejects.toThrow(
+        /role may only move an order/,
+      );
+
+      const stillReady = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+      expect(stillReady.status).toBe('READY');
+
+      const updated = await ordersService.changeStatus(order.number, { status: 'IN_PROGRESS' }, user);
+      expect(updated.status).toBe('IN_PROGRESS');
+    });
+  });
+
+  describe('comments, operations and supplies', () => {
+    let orderNumber: string;
+    let orderId: string;
+
+    beforeAll(async () => {
+      const order = await prisma.order.create({
+        data: {
+          companyId,
+          createdById: user.id,
+          unitType: 'STANDARD',
+          number: 'TESTADD-001',
+          type: 'CROSS_DOCK',
+          status: 'IN_PROGRESS',
+          hubId: hubA.id,
+          refN: 'TESTADD-REF',
+          scheduledAt: now,
+          declaredQty: 12,
+        },
+      });
+      orderNumber = order.number;
+      orderId = order.id;
+    });
+
+    afterAll(async () => {
+      await prisma.order.delete({ where: { id: orderId } });
+    });
+
+    it('returns comments chronologically and logs a NOTE_ADDED event', async () => {
+      await ordersService.addComment(orderNumber, { body: 'First note' }, user);
+      await ordersService.addComment(orderNumber, { body: 'Second note' }, dispatcher);
+
+      const comments = await ordersService.getComments(orderNumber);
+      expect(comments.map((c) => c.body)).toEqual(['First note', 'Second note']);
+      expect(comments[1]?.author.shortCode).toBe('OT2');
+
+      const timeline = await ordersService.getTimeline(orderNumber);
+      expect(timeline.filter((entry) => entry.kind === 'NOTE_ADDED')).toHaveLength(2);
+    });
+
+    it('appends an operation with the next sortIndex and safe defaults', async () => {
+      const first = await ordersService.addOperation(
+        orderNumber,
+        { kind: 'UNLOADING', qty: 3, unitType: 'STANDARD' },
+        user,
+      );
+      expect(first.operations).toHaveLength(1);
+      expect(first.operations[0]).toMatchObject({ kind: 'UNLOADING', qty: 3, billable: false });
+
+      const second = await ordersService.addOperation(
+        orderNumber,
+        { kind: 'LOADING', qty: 5, unitType: 'XL', billable: true },
+        user,
+      );
+      expect(second.operations.map((op) => op.kind)).toEqual(['UNLOADING', 'LOADING']);
+
+      const rows = await prisma.operation.findMany({ where: { orderId }, orderBy: { sortIndex: 'asc' } });
+      expect(rows.map((row) => row.sortIndex)).toEqual([0, 1]);
+    });
+
+    it('computes lineTotalCents server-side and ignores a client-supplied total', async () => {
+      // The schema strips unknown keys, so a forged lineTotalCents never even reaches the service.
+      const parsed = createSupplyInputSchema.parse({
+        sku: 'STRAP-2IN',
+        category: 'SECUREMENT',
+        qty: 4,
+        unitPriceCents: 250,
+        lineTotalCents: 1,
+      });
+      expect(parsed).not.toHaveProperty('lineTotalCents');
+
+      const detail = await ordersService.addSupply(orderNumber, parsed);
+      const supply = detail.supplies.find((s) => s.sku === 'STRAP-2IN');
+      expect(supply?.lineTotalCents).toBe(1000);
+      expect(detail.supplySubtotalCents).toBe(1000);
+      expect(detail.totals.totalCents).toBe(1000);
+    });
+
+    it('keeps Order.totalCents in step with the supply subtotal', async () => {
+      await ordersService.addSupply(orderNumber, {
+        sku: 'CORNER-48',
+        category: 'EDGE_PROTECT',
+        qty: 10,
+        unitPriceCents: 130,
+      });
+      const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+      expect(order.totalCents).toBe(1000 + 1300);
+    });
+  });
+
+  describe('pipeline', () => {
+    it('returns the seven board columns in order with true totals', async () => {
+      const pipeline = await ordersService.getPipeline(user);
+      expect(pipeline.columns.map((column) => column.status)).toEqual([
+        'DRAFT',
+        'READY',
+        'IN_PROGRESS',
+        'CONSOLIDATED',
+        'IN_TRANSIT',
+        'DECONSOLIDATED',
+        'CLOSED',
+      ]);
+      expect(pipeline.columns.map((column) => column.label)).toEqual([
+        'Draft',
+        'Ready',
+        'In Progress',
+        'Consolidated',
+        'In Transit',
+        'Deconsolidated',
+        'Closed',
+      ]);
+
+      for (const column of pipeline.columns) {
+        const expected = await prisma.order.count({ where: { companyId, status: column.status } });
+        expect(column.total).toBe(expected);
+        expect(column.orders.length).toBeLessThanOrEqual(column.total);
+        expect(column.orders.every((order) => order.status === column.status)).toBe(true);
+      }
+    });
+  });
+
+  describe('share links and the public shared order', () => {
+    let orderId: string;
+    let orderNumber: string;
+
+    beforeAll(async () => {
+      const order = await prisma.order.create({
+        data: {
+          companyId,
+          createdById: user.id,
+          unitType: 'STANDARD',
+          number: 'TESTSHARE-001',
+          type: 'CONSOLIDATION',
+          status: 'IN_TRANSIT',
+          hubId: hubA.id,
+          scheduledAt: now,
+          declaredQty: 11,
+          destination: 'Buffalo, NY',
+          customerName: 'Confidential Customer Inc',
+          warehouseNote: 'Internal: pallet 3 damaged',
+          totalCents: 123456,
+          carrierId,
+          subOrders: { create: [{ code: 'TESTSHARE-001-1', refN: 'SHARESUB-1', palletQty: 11, sortIndex: 0 }] },
+        },
+      });
+      orderId = order.id;
+      orderNumber = order.number;
+    });
+
+    afterAll(async () => {
+      await prisma.order.delete({ where: { id: orderId } });
+    });
+
+    it('mints an expiring link whose URL uses the web origin and carries an SVG QR code', async () => {
+      const link = await ordersService.createShareLink(orderNumber);
+      expect(link.url.startsWith('http://localhost:5173/share/')).toBe(true);
+      expect(link.qrSvg.trimStart().startsWith('<?xml') || link.qrSvg.trimStart().startsWith('<svg')).toBe(true);
+      expect(link.qrSvg).toContain('</svg>');
+      expect(new Date(link.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    });
+
+    it('resolves a valid token to a payload with no money, people or note fields', async () => {
+      const link = await ordersService.createShareLink(orderNumber);
+      const token = link.url.split('/share/')[1]!;
+      const shared = await ordersService.getSharedOrder(token);
+
+      expect(sharedOrderDtoSchema.parse(shared)).toEqual(shared);
+      // Zod strips unknowns rather than rejecting them, so the key list is what proves the
+      // projection leaks nothing extra.
+      expect(Object.keys(shared).sort()).toEqual(
+        [
+          'carrierLabel',
+          'destination',
+          'hubName',
+          'number',
+          'qtyLabel',
+          'refN',
+          'scheduledAt',
+          'status',
+          'subOrders',
+          'trailerSummary',
+          'type',
+        ].sort(),
+      );
+      const serialized = JSON.stringify(shared);
+      expect(serialized).not.toContain('Confidential Customer Inc');
+      expect(serialized).not.toContain('Internal: pallet 3 damaged');
+      expect(serialized).not.toContain('123456');
+      expect(shared.subOrders.map((s) => s.code)).toEqual(['TESTSHARE-001-1']);
+    });
+
+    it('404s a share token signed with the wrong secret', async () => {
+      const foreign = new JwtService({ secret: 'not-the-app-secret' }).sign(
+        { sub: orderId, number: orderNumber },
+        { audience: SHARE_TOKEN_AUDIENCE, expiresIn: 3600 },
+      );
+      await expect(ordersService.getSharedOrder(foreign)).rejects.toThrow(/invalid or has expired/);
+    });
+
+    it('404s an expired share token', async () => {
+      const expired = new JwtService({ secret: 'test-secret' }).sign(
+        { sub: orderId, number: orderNumber },
+        { audience: SHARE_TOKEN_AUDIENCE, expiresIn: -60 },
+      );
+      await expect(ordersService.getSharedOrder(expired)).rejects.toThrow(/invalid or has expired/);
+    });
+
+    it('404s an access token replayed as a share token', async () => {
+      const accessToken = new JwtService({ secret: 'test-secret' }).sign(
+        { sub: user.id, email: user.email, role: user.role, companyId },
+        { expiresIn: '15m' },
+      );
+      await expect(ordersService.getSharedOrder(accessToken)).rejects.toThrow(/invalid or has expired/);
+    });
+  });
+
+  describe('BOL PDF', () => {
+    it('renders a real PDF document for a consolidation order', async () => {
+      const result = await ordersService.buildBol('TESTORD-004');
+      expect(result.filename).toBe('bol-TESTORD-004.pdf');
+      expect(Buffer.from(result.bytes).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+      expect(result.bytes.byteLength).toBeGreaterThan(1000);
     });
   });
 });

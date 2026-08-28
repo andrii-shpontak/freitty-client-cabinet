@@ -83,13 +83,17 @@ export async function seedHistory(
 
   // --- Completed shipments: LOADING operations across the full 10-week
   // history, so every CW bucket in the activity chart is non-empty.
-  // FR001383 already has one fixture LOADING operation (spec §4), dated
-  // "today" (week 10) — it is the +1 folded into week 10's total below.
+  // Two fixture LOADING operations already exist in week 10 and are not
+  // generated here: FR001383's (dated "today") and FR001672's (dated -3 days).
+  // Week 10's target below is 5 rather than 7 so those two fixtures bring the
+  // bucket back to 7 and "Completed (30 d)" stays at exactly 24 — a fixture
+  // LOADING row added inside the 30-day window without being paid for here
+  // silently moves that KPI.
   //
-  // Per-week additional counts (excludes the FR001383 fixture):
+  // Per-week additional counts (excludes the two week-10 fixtures):
   //   W1  W2  W3  W4  W5  W6  W7  W8  W9  W10
-  //    1   2   4   5   5   6   5   6   6   6
-  // W7..W10 sum to 23 (+1 fixture = 24), matching the hard "last 30 days"
+  //    1   2   4   5   5   6   5   6   6   5
+  // W7..W10 sum to 22 (+2 fixtures = 24), matching the hard "last 30 days"
   // assertion exactly. W3..W6 sum to 20, so trailing-4-weeks (24) vs
   // previous-4-weeks (20) comes out to +20.0% — the closest an integer
   // previous-4-weeks total can land to the +18% target (24/20=+20% beats
@@ -109,7 +113,7 @@ export async function seedHistory(
     [7, 5],
     [8, 6],
     [9, 6],
-    [10, 6],
+    [10, 5],
   ];
 
   const sortIndexByOrder = new Map<string, number>();

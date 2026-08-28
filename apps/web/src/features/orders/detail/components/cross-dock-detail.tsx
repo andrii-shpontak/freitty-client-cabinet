@@ -17,8 +17,12 @@ export function CrossDockDetail({ order }: CrossDockDetailProps) {
         <DockSchematic order={order} />
         <ExpectedActualCards order={order} />
       </div>
-      <OperationsTable operations={order.operations} />
-      <SuppliesTable supplies={order.supplies} subtotalCents={order.supplySubtotalCents} />
+      <OperationsTable orderNumber={order.number} operations={order.operations} />
+      <SuppliesTable
+        orderNumber={order.number}
+        supplies={order.supplies}
+        subtotalCents={order.supplySubtotalCents}
+      />
     </OrderDetailChrome>
   );
 }

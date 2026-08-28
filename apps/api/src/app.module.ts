@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { CarriersModule } from './carriers/carriers.module';
 import { DomainExceptionFilter } from './common/filters/domain-exception.filter';
 import { AuthGuard } from './common/guards/auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
 import { AppConfigModule } from './config/config.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { HealthModule } from './health/health.module';
@@ -26,6 +27,9 @@ import { UsersModule } from './users/users.module';
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
+    // Order matters: APP_GUARDs run in declaration order, and RolesGuard needs the user
+    // AuthGuard puts on the request.
+    { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_FILTER, useClass: DomainExceptionFilter },
   ],
 })

@@ -1,15 +1,12 @@
 import type { OrderDetailDto } from '@freitty/contracts';
 import { Card } from '../../../../../components/ui/card';
+import { PhotoStrip } from '../shared/photo-strip';
 
 interface ExpectedActualCardsProps {
   order: OrderDetailDto;
 }
 
 export function ExpectedActualCards({ order }: ExpectedActualCardsProps) {
-  const photos = order.photos;
-  const shown = photos.slice(0, 2);
-  const overflow = photos.length - shown.length;
-
   return (
     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
       <Card className="p-3">
@@ -45,24 +42,7 @@ export function ExpectedActualCards({ order }: ExpectedActualCardsProps) {
         ) : (
           <div className="text-[12px] text-fc-muted">No warehouse note yet.</div>
         )}
-        {photos.length > 0 && (
-          <div className="mt-1.5 flex gap-1">
-            {shown.map((photo) => (
-              <div
-                key={photo.id}
-                title={photo.label}
-                className="flex h-[34px] w-[34px] items-center justify-center rounded bg-fc-border text-sm"
-              >
-                📷
-              </div>
-            ))}
-            {overflow > 0 && (
-              <div className="flex h-[34px] w-[34px] items-center justify-center rounded bg-fc-border text-[11px] text-fc-muted">
-                +{overflow}
-              </div>
-            )}
-          </div>
-        )}
+        <PhotoStrip photos={order.photos} />
       </Card>
     </div>
   );

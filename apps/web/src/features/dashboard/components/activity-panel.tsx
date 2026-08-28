@@ -18,8 +18,21 @@ const GRANULARITY_OPTIONS: { key: ActivityGranularity; label: string }[] = [
 
 const AXIS_TICK = { fontSize: 9, fill: '#94A3B8' };
 
+// What one bucket is called, per granularity. The summary line below reports a
+// "best bucket" and a "previous period", and naming both after weeks/months
+// regardless of the active chip produced "Best week: Aug 2026".
+const BUCKET_NOUN: Record<ActivityGranularity, { one: string; previous: string }> = {
+  DAY: { one: 'day', previous: 'previous fortnight' },
+  CW: { one: 'week', previous: 'previous month' },
+  MONTH: { one: 'month', previous: 'previous half-year' },
+  QUARTER: { one: 'quarter', previous: 'previous year' },
+};
+
 export function ActivityPanel() {
-  const [granularity, setGranularity] = useState<ActivityGranularity>('MONTH');
+  // CW is the mockup's default and the only granularity the seed pins invariants
+  // to (10 populated buckets, W7 the peak). MONTH spans six buckets over ~10 weeks
+  // of history, so half of them are empty and the spend area flattens onto the axis.
+  const [granularity, setGranularity] = useState<ActivityGranularity>('CW');
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.dashboard.activity(granularity),
@@ -101,14 +114,15 @@ export function ActivityPanel() {
           <div className="mt-3.5 flex flex-wrap gap-4 rounded-md bg-[#F1F5F9] px-3.5 py-2.5 text-xs text-[#475569]">
             <span>
               📈 <strong className="text-fc-green">{data.summary.completedDeltaPct >= 0 ? '+' : ''}{data.summary.completedDeltaPct}%</strong>{' '}
-              completed orders vs previous month
+              completed orders vs {BUCKET_NOUN[granularity].previous}
             </span>
             <span>
               💰 <strong className="text-fc-accent">{formatMoney(data.summary.spendTotalCents)}</strong> spent · avg{' '}
               {formatMoney(data.summary.avgPerOrderCents)}/order
             </span>
             <span>
-              ⭐ Best week: {data.summary.bestBucketLabel} (peak spend {formatMoney(data.summary.bestBucketSpendCents)})
+              ⭐ Best {BUCKET_NOUN[granularity].one}: {data.summary.bestBucketLabel} (peak spend{' '}
+              {formatMoney(data.summary.bestBucketSpendCents)})
             </span>
           </div>
         </>

@@ -15,7 +15,9 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @freitty/api exec prisma migrate dev",
     "db:seed": "pnpm --filter @freitty/api exec prisma db seed",
-    "db:reset": "pnpm --filter @freitty/api exec prisma migrate reset --force"
+    "db:reset": "pnpm --filter @freitty/api exec prisma migrate reset --force",
+    "e2e": "pnpm --filter @freitty/e2e e2e",
+    "e2e:report": "pnpm --filter @freitty/e2e e2e:report"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

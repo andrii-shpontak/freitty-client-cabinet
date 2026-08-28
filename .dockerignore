@@ -1,0 +1,33 @@
+# Build context hygiene: everything below is either regenerated inside the image,
+# irrelevant to it, or a local secret that must never be baked into a layer.
+node_modules
+**/node_modules
+dist
+**/dist
+build
+**/build
+.turbo
+**/.turbo
+coverage
+**/coverage
+
+.git
+.github
+.gitignore
+
+.omc
+refs
+docs
+
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+*.log
+.DS_Store
+Dockerfile
+**/Dockerfile
+.dockerignore
+docker-compose.yml

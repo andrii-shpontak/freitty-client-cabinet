@@ -8,3 +8,7 @@ build/
 *.log
 .DS_Store
 coverage/
+
+# playwright
+apps/e2e/test-results/
+apps/e2e/playwright-report/

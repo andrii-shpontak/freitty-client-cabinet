@@ -12,17 +12,18 @@ interface ConsolidationDetailProps {
 /**
  * No mockup screen covers this (top-level-plan.md decision 5) — own layout built
  * from the shared chrome plus a sub-order tree and master-order aggregates.
- * Operations/Supplies only render when the order actually has any.
  */
 export function ConsolidationDetail({ order }: ConsolidationDetailProps) {
   return (
     <OrderDetailChrome order={order}>
       <MasterAggregates order={order} />
       <SubOrderTree order={order} />
-      {order.operations.length > 0 && <OperationsTable operations={order.operations} />}
-      {order.supplies.length > 0 && (
-        <SuppliesTable supplies={order.supplies} subtotalCents={order.supplySubtotalCents} />
-      )}
+      <OperationsTable orderNumber={order.number} operations={order.operations} />
+      <SuppliesTable
+        orderNumber={order.number}
+        supplies={order.supplies}
+        subtotalCents={order.supplySubtotalCents}
+      />
     </OrderDetailChrome>
   );
 }

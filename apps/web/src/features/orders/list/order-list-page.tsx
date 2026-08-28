@@ -20,6 +20,7 @@ import { Spinner } from '../../../components/ui/spinner';
 import { Tabs, type TabItem } from '../../../components/ui/tabs';
 import { FilterGroup } from './components/filter-group';
 import { OrderCard } from './components/order-card';
+import { OrderPipeline } from './components/order-pipeline';
 import { OrderTable } from './components/order-table';
 import { ViewSwitcher } from './components/view-switcher';
 import { exportOrdersCsv } from './lib/export-orders-csv';
@@ -90,6 +91,8 @@ export function OrderListPage() {
     { key: 'drafts', label: 'Drafts', count: tabCounts?.drafts },
   ];
 
+  // The list query stays enabled on the board too — the tab counts come from it.
+  const isPipeline = filters.view === 'pipeline';
   const items = ordersQuery.data?.items ?? [];
   const total = ordersQuery.data?.total ?? 0;
   const hasNextPage = filters.page * filters.limit < total;
@@ -158,12 +161,16 @@ export function OrderListPage() {
         </div>
       </div>
 
-      <div className="mb-4 rounded-md border border-[#DDD6FE] border-l-[3px] border-l-[#5B21B6] bg-[#F5F3FF] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[#4C1D95]">
-        <strong>⎔ Pipeline view</strong> — coming soon: a 7-column kanban (Draft · Ready · In Progress · Consolidated ·
-        In Transit · Deconsolidated · Closed) instead of this linear list.
-      </div>
+      {isPipeline && (
+        <div className="mb-4 rounded-md border border-[#DDD6FE] border-l-[3px] border-l-[#5B21B6] bg-[#F5F3FF] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[#4C1D95]">
+          <strong>⎔ Pipeline</strong> — drag a card one column to the right to advance it. The board shows every
+          order in the pipeline, so the tab, hub, date and status filters above do not narrow it.
+        </div>
+      )}
 
-      {ordersQuery.isLoading ? (
+      {isPipeline ? (
+        <OrderPipeline />
+      ) : ordersQuery.isLoading ? (
         <div className="flex justify-center py-16">
           <Spinner size="lg" />
         </div>
@@ -188,7 +195,7 @@ export function OrderListPage() {
         </div>
       )}
 
-      {items.length > 0 && (
+      {!isPipeline && items.length > 0 && (
         <div className="mt-5 flex items-center justify-between text-[12px] text-fc-muted">
           <div>
             Showing {items.length} of {total}

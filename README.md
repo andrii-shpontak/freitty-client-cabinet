@@ -17,6 +17,9 @@ Three-screen client cabinet for a cross-dock / consolidation logistics platform:
 | Charts | Recharts |
 | Shared contracts | `packages/contracts` — Zod schemas shared by API and web |
 | Auth | Google Sign-In (OIDC), verified server-side, plus our own session JWT |
+| Authorization | `ADMIN` / `DISPATCHER` enforced by a global guard on the API |
+| PDF / QR | `pdf-lib` for the Bill of Lading, `qrcode` for share links |
+| E2E | Playwright + Chromium (`apps/e2e`) |
 
 ## Layout
 
@@ -24,6 +27,7 @@ Three-screen client cabinet for a cross-dock / consolidation logistics platform:
 apps/
   api/    NestJS API — auth, orders, dashboard, hubs, carriers, health
   web/    React SPA
+  e2e/    Playwright suite driving the real stack in a browser
 packages/
   contracts/      Zod schemas + inferred types shared across the stack
   tsconfig/       shared TS presets
@@ -66,22 +70,51 @@ Google-only.
 pnpm lint
 pnpm typecheck
 pnpm build
-pnpm test --runInBand
+pnpm test        # 103 unit tests — contracts 8, api 68, web 27
 ```
 
-Tests cover the parts where a bug is expensive and invisible: Google ID-token
+Pass no worker flags: every package's own `test` script already runs vitest with
+`--no-file-parallelism`, and turbo rejects flags it does not recognise.
+
+Unit tests cover the parts where a bug is expensive and invisible: Google ID-token
 verification and JWT rotation (including wrong `aud`, expired, forged signature and
 replayed refresh tokens), `GET /orders` filtering + pagination + tab counters, the
-dashboard aggregations, and order-number generation for consolidation orders.
+dashboard aggregations, order-number generation for consolidation orders, the
+status-transition state machine, the role checks, and share-token forgery.
+
+### End-to-end
+
+```bash
+pnpm dev         # in one terminal — API :3001, web :5173, seeded database
+pnpm e2e         # in another — 19 Playwright specs against the running stack
+```
+
+The suite drives a real Chromium over every screen and writes screenshots to
+`apps/e2e/screenshots/`. Each spec asserts on rendered content **and** on the absence
+of runtime errors — uncaught exceptions, `console.error`, and any response ≥ 400 — since
+a blank page caused by a render crash still returns HTTP 200. It also asserts that no
+screen scrolls horizontally.
 
 ## Deployment
 
-- **API** → Railway, from `apps/api/Dockerfile`; the release command runs
-  `prisma migrate deploy && prisma db seed`. Health check: `/api/v1/health`.
+- **API** → Railway, from `apps/api/Dockerfile`. The container runs
+  `prisma migrate deploy` on every boot and seeds **only** when `SEED_ON_BOOT=true`
+  — the seed truncates every table, so it is an explicit opt-in for the first deploy
+  rather than something that runs on each restart. Health check: `/api/v1/health`.
 - **Web** → Vercel (`apps/web/vercel.json`), with `VITE_API_URL` pointed at the
   Railway domain and that origin whitelisted in the API's `CORS_ORIGINS`.
+
+`VITE_API_URL` is inlined at build time, so changing it requires a **rebuild**, not a
+restart. Note also that share links are built from the **first** entry in
+`CORS_ORIGINS`, so the public web origin must be listed first — otherwise every
+generated share link points at whatever is.
+
+Step-by-step: **`docs/plans/deploy-runbook.md`**.
 
 ## Docs
 
 - `docs/plans/top-level-plan.md` — scope, decisions and their rationale.
 - `docs/plans/domain-and-api-spec.md` — the authoritative domain model and API contract.
+- `docs/plans/status.md` — what is done, what was found and fixed, what is left.
+- `docs/plans/deploy-runbook.md` — the exact deployment procedure.
+- `docs/presentation.md` — the demo walkthrough.

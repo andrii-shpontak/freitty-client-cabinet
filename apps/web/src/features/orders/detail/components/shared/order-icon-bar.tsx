@@ -1,9 +1,15 @@
 import type { OrderDetailDto } from '@freitty/contracts';
 import { Button } from '../../../../../components/ui/button';
+import { Spinner } from '../../../../../components/ui/spinner';
 
 interface OrderIconBarProps {
   order: OrderDetailDto;
+  onOpenChat: () => void;
+  onOpenPhotos: () => void;
   onOpenTimeline: () => void;
+  onOpenShare: () => void;
+  onDownloadBol: () => void;
+  bolPending: boolean;
 }
 
 interface StubButtonProps {
@@ -22,17 +28,23 @@ function StubButton({ label, title }: StubButtonProps) {
   );
 }
 
-export function OrderIconBar({ order, onOpenTimeline }: OrderIconBarProps) {
+export function OrderIconBar({
+  order,
+  onOpenChat,
+  onOpenPhotos,
+  onOpenTimeline,
+  onOpenShare,
+  onDownloadBol,
+  bolPending,
+}: OrderIconBarProps) {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      <StubButton
-        label={`💬 ${order.counts.comments}/${order.counts.comments}`}
-        title="Chat is not part of this build yet"
-      />
-      <StubButton
-        label={`📷 ${order.counts.photos}/5`}
-        title="Photo uploads are handled by the warehouse app"
-      />
+      <Button variant="secondary" onClick={onOpenChat} title="Order chat">
+        💬 <span className="text-fc-muted">{order.counts.comments}</span>
+      </Button>
+      <Button variant="secondary" onClick={onOpenPhotos} title="Order photos">
+        📷 <span className="text-fc-muted">{order.photos.length}/5</span>
+      </Button>
       <StubButton label="$" title="Billing view is not part of this build yet" />
       <StubButton label="🖨" title="Print is not part of this build yet" />
       <StubButton label="📦" title="Packages view is not part of this build yet" />
@@ -40,8 +52,12 @@ export function OrderIconBar({ order, onOpenTimeline }: OrderIconBarProps) {
         🕘
       </Button>
       <div className="ml-auto flex gap-2">
-        <StubButton label="📷 Share QR" title="Share QR is not part of this build yet" />
-        <StubButton label="📥 BOL PDF" title="BOL PDF export is not part of this build yet" />
+        <Button variant="secondary" onClick={onOpenShare} title="Create a read-only share link">
+          📷 Share QR
+        </Button>
+        <Button onClick={onDownloadBol} disabled={bolPending} title="Download the bill of lading">
+          {bolPending ? <Spinner size="sm" className="border-t-white" /> : '📥'} BOL PDF
+        </Button>
         <StubButton
           label="✏️ Edit"
           title={

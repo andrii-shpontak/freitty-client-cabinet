@@ -10,7 +10,8 @@ import {
   type StatusFilter,
 } from '@freitty/contracts';
 
-export type OrderListView = 'cards' | 'table';
+export const ORDER_LIST_VIEWS = ['cards', 'table', 'pipeline'] as const;
+export type OrderListView = (typeof ORDER_LIST_VIEWS)[number];
 
 /** Every filter, the active tab/view and the page live here — the URL is the single source of truth (spec §5/§7). */
 export interface OrderListFilters {
@@ -47,6 +48,10 @@ function readPositiveInt(raw: string | null, fallback: number): number {
   return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
+function readView(raw: string | null): OrderListView {
+  return ORDER_LIST_VIEWS.includes(raw as OrderListView) ? (raw as OrderListView) : DEFAULT_FILTERS.view;
+}
+
 export function readOrderListFilters(searchParams: URLSearchParams): OrderListFilters {
   return {
     tab: readEnum(orderTabSchema, searchParams.get('tab'), DEFAULT_FILTERS.tab),
@@ -55,8 +60,7 @@ export function readOrderListFilters(searchParams: URLSearchParams): OrderListFi
     status: readEnum(statusFilterSchema, searchParams.get('status'), DEFAULT_FILTERS.status),
     page: readPositiveInt(searchParams.get('page'), DEFAULT_FILTERS.page),
     limit: readPositiveInt(searchParams.get('limit'), DEFAULT_FILTERS.limit),
-    // Pipeline is a disabled tab (top-level-plan.md decision 2) so it never becomes the persisted view.
-    view: searchParams.get('view') === 'table' ? 'table' : DEFAULT_FILTERS.view,
+    view: readView(searchParams.get('view')),
   };
 }
 

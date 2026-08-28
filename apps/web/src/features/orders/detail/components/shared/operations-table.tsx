@@ -1,11 +1,14 @@
+import { useState } from 'react';
 import type { OperationDto } from '@freitty/contracts';
 import { Badge } from '../../../../../components/ui/badge';
 import { Button } from '../../../../../components/ui/button';
 import { Table, type TableColumn } from '../../../../../components/ui/table';
 import { formatDate } from '../../../../../lib/order-display';
 import { OPERATION_KIND_LABELS } from './labels';
+import { AddOperationModal } from './add-operation-modal';
 
 interface OperationsTableProps {
+  orderNumber: string;
   operations: OperationDto[];
 }
 
@@ -53,17 +56,14 @@ const columns: TableColumn<OperationDto>[] = [
   },
 ];
 
-export function OperationsTable({ operations }: OperationsTableProps) {
+export function OperationsTable({ orderNumber, operations }: OperationsTableProps) {
+  const [addOpen, setAddOpen] = useState(false);
+
   return (
     <div className="mb-3.5 overflow-hidden rounded-[10px] border border-fc-border bg-white">
       <div className="flex items-center justify-between border-b border-fc-border px-3.5 py-3">
         <div className="font-bold text-fc-sidebar">Operations</div>
-        <Button
-          variant="secondary"
-          disabled
-          title="Adding operations is not part of this build yet"
-          className="px-2.5 py-1 text-xs"
-        >
+        <Button variant="secondary" onClick={() => setAddOpen(true)} className="px-2.5 py-1 text-xs">
           + Operation
         </Button>
       </div>
@@ -75,6 +75,7 @@ export function OperationsTable({ operations }: OperationsTableProps) {
           emptyMessage="No operations recorded yet."
         />
       </div>
+      <AddOperationModal orderNumber={orderNumber} open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );
 }
