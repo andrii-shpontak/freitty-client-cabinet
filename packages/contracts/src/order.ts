@@ -1,0 +1,226 @@
+import { z } from 'zod';
+import {
+  orderTypeSchema,
+  orderStatusSchema,
+  orderFlagSchema,
+  operationKindSchema,
+  unitTypeSchema,
+  trailerTypeSchema,
+  serviceTypeSchema,
+  supplyCategorySchema,
+  orderEventKindSchema,
+  userRoleSchema,
+} from './enums.js';
+
+// Wire datetimes are ISO 8601; offset:true accepts both `Z` and `+HH:MM` forms.
+const isoDateTimeSchema = z.iso.datetime({ offset: true });
+
+export const orderTabSchema = z.enum(['all', 'crossDock', 'consolidation', 'alerts', 'drafts']);
+export type OrderTab = z.infer<typeof orderTabSchema>;
+
+export const hubFilterSchema = z.enum(['ALL', 'MARKHAM', 'TORONTO']);
+export type HubFilter = z.infer<typeof hubFilterSchema>;
+
+export const dateRangeFilterSchema = z.enum(['ALL_TIME', 'LAST_30_DAYS', 'TODAY', 'THIS_WEEK']);
+export type DateRangeFilter = z.infer<typeof dateRangeFilterSchema>;
+
+export const statusFilterSchema = z.enum(['ANY', 'NEW', 'IN_PROGRESS']);
+export type StatusFilter = z.infer<typeof statusFilterSchema>;
+
+export const subOrderDtoSchema = z.object({
+  code: z.string(),
+  refN: z.string(),
+  palletQty: z.number(),
+  flags: z.array(orderFlagSchema),
+});
+export type SubOrderDto = z.infer<typeof subOrderDtoSchema>;
+
+const orderPersonSchema = z.object({
+  shortCode: z.string(),
+  name: z.string(),
+  role: userRoleSchema,
+});
+
+export const orderListItemDtoSchema = z.object({
+  number: z.string(),
+  type: orderTypeSchema,
+  status: orderStatusSchema,
+  flags: z.array(orderFlagSchema),
+  refN: z.string().nullable(),
+  subOrders: z.array(subOrderDtoSchema),
+  subOrderCount: z.number(),
+  services: z.array(serviceTypeSchema),
+  hubCode: z.string(),
+  hubName: z.string(),
+  scheduledAt: isoDateTimeSchema,
+  qtyLabel: z.string(),
+  declaredQty: z.number(),
+  actualQty: z.number().nullable(),
+  carrierLabel: z.string(),
+  destination: z.string().nullable(),
+  createdBy: orderPersonSchema,
+  nextAction: z.string().nullable(),
+  nextActionDueLabel: z.string().nullable(),
+  trailerSummary: z.string().nullable(),
+  isDraft: z.boolean(),
+  counts: z.object({
+    comments: z.number(),
+    photos: z.number(),
+  }),
+});
+export type OrderListItemDto = z.infer<typeof orderListItemDtoSchema>;
+
+export const operationDtoSchema = z.object({
+  id: z.string(),
+  kind: operationKindSchema,
+  trailer: z.string().nullable(),
+  qty: z.number(),
+  unitLabel: z.string(),
+  appliedAt: isoDateTimeSchema,
+  billable: z.boolean(),
+  commentCount: z.number(),
+  photoCount: z.number(),
+});
+export type OperationDto = z.infer<typeof operationDtoSchema>;
+
+export const supplyDtoSchema = z.object({
+  id: z.string(),
+  sku: z.string(),
+  category: supplyCategorySchema,
+  qty: z.number(),
+  unitPriceCents: z.number(),
+  lineTotalCents: z.number(),
+});
+export type SupplyDto = z.infer<typeof supplyDtoSchema>;
+
+// Fields the Prisma model marks optional (trailerType?, dock?, truckNumber?, ...) are
+// nullable here even though §5's inline listing omits the `|null` marker for them.
+export const orderDetailDtoSchema = orderListItemDtoSchema.extend({
+  customerName: z.string().nullable(),
+  unitType: unitTypeSchema,
+  trailerType: trailerTypeSchema.nullable(),
+  carrierPhone: z.string().nullable(),
+  truckNumber: z.string().nullable(),
+  trailerNumber: z.string().nullable(),
+  dock: z.string().nullable(),
+  assignedTo: z.object({ shortCode: z.string(), name: z.string() }).nullable(),
+  statusFlow: z.array(z.string()),
+  deltaCount: z.number(),
+  warehouseNote: z.string().nullable(),
+  expected: z.object({
+    qty: z.number(),
+    unitLabel: z.string(),
+  }),
+  actual: z
+    .object({
+      qty: z.number(),
+      delta: z.number(),
+    })
+    .nullable(),
+  operations: z.array(operationDtoSchema),
+  supplies: z.array(supplyDtoSchema),
+  supplySubtotalCents: z.number(),
+  photos: z.array(
+    z.object({
+      id: z.string(),
+      url: z.string(),
+      label: z.string(),
+    }),
+  ),
+  totals: z.object({
+    supplySubtotalCents: z.number(),
+    totalCents: z.number(),
+  }),
+  paidAt: isoDateTimeSchema.nullable(),
+  invoiceNumber: z.string().nullable(),
+});
+export type OrderDetailDto = z.infer<typeof orderDetailDtoSchema>;
+
+export const orderTimelineEntryDtoSchema = z.object({
+  id: z.string(),
+  kind: orderEventKindSchema,
+  label: z.string(),
+  occurredAt: isoDateTimeSchema,
+  actor: z.object({ shortCode: z.string(), name: z.string() }).nullable(),
+});
+export type OrderTimelineEntryDto = z.infer<typeof orderTimelineEntryDtoSchema>;
+
+const createOrderInputShape = z.object({
+  type: orderTypeSchema,
+  hubCode: z.string(),
+  refN: z.string().optional(),
+  scheduledAt: isoDateTimeSchema,
+  carrierId: z.string().optional(),
+  driverName: z.string().optional(),
+  selfPickup: z.boolean().optional(),
+  trailerType: trailerTypeSchema.optional(),
+  destination: z.string().optional(),
+  declaredQty: z.number().int().positive(),
+  unitType: unitTypeSchema,
+  services: z.array(serviceTypeSchema),
+  comment: z.string().optional(),
+  asDraft: z.boolean().optional(),
+  subOrders: z
+    .array(
+      z.object({
+        refN: z.string(),
+        palletQty: z.number().int().positive(),
+      }),
+    )
+    .optional(),
+});
+
+export const createOrderInputSchema = createOrderInputShape.superRefine((data, ctx) => {
+  // A draft is incomplete by definition — the seeded DRAFT-003 fixture has neither a
+  // Ref N nor sub-orders — so completeness is only enforced on a real submission.
+  if (data.asDraft) {
+    return;
+  }
+  if (data.type === 'CONSOLIDATION' && (!data.subOrders || data.subOrders.length === 0)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['subOrders'],
+      message: 'CONSOLIDATION orders require at least one sub-order',
+    });
+  }
+  if (data.type === 'CROSS_DOCK' && !data.refN) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['refN'],
+      message: 'CROSS_DOCK orders require refN',
+    });
+  }
+});
+export type CreateOrderInput = z.infer<typeof createOrderInputSchema>;
+
+export const updateOrderInputSchema = createOrderInputShape.partial();
+export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
+
+export const orderListQuerySchema = z.object({
+  tab: orderTabSchema.default('all'),
+  hub: hubFilterSchema.default('ALL'),
+  dateRange: dateRangeFilterSchema.default('ALL_TIME'),
+  status: statusFilterSchema.default('ANY'),
+  q: z.string().optional(),
+  page: z.coerce.number().int().positive().default(1),
+  limit: z.coerce.number().int().positive().default(6),
+});
+export type OrderListQuery = z.infer<typeof orderListQuerySchema>;
+
+export const tabCountsSchema = z.object({
+  all: z.number(),
+  crossDock: z.number(),
+  consolidation: z.number(),
+  alerts: z.number(),
+  drafts: z.number(),
+});
+export type TabCounts = z.infer<typeof tabCountsSchema>;
+
+export const orderListResponseSchema = z.object({
+  items: z.array(orderListItemDtoSchema),
+  total: z.number(),
+  page: z.number(),
+  limit: z.number(),
+  tabCounts: tabCountsSchema,
+});
+export type OrderListResponse = z.infer<typeof orderListResponseSchema>;

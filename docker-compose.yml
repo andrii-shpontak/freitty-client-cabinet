@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: freitty-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: freitty
+      POSTGRES_PASSWORD: freitty
+      POSTGRES_DB: freitty
+    ports:
+      - "5435:5432"
+    volumes:
+      - freitty-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U freitty -d freitty"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  freitty-pgdata:

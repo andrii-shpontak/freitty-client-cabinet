@@ -1,0 +1,307 @@
+// Freitty Client Cabinet — Prisma schema
+// Source of truth: docs/plans/domain-and-api-spec.md §2 (enums) and §3 (models).
+// Enum members and model/field names mirror packages/contracts/src/enums.ts exactly.
+
+generator client {
+  provider = "prisma-client-js"
+  // Spec §9 suggests output = "../node_modules/.prisma/client", but pnpm's
+  // isolated node_modules can't resolve that path from inside the
+  // @prisma/client package's own require() chain (require('.prisma/client')
+  // fails). Omitting `output` lets Prisma 7 use its pnpm-aware default,
+  // which generates directly into @prisma/client's resolved store location —
+  // `import { PrismaClient } from '@prisma/client'` keeps working unchanged.
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  DISPATCHER
+}
+
+enum OrderType {
+  CROSS_DOCK
+  CONSOLIDATION
+}
+
+enum OrderStatus {
+  DRAFT
+  READY
+  IN_PROGRESS
+  CONSOLIDATED
+  IN_TRANSIT
+  DECONSOLIDATED
+  CLOSED
+}
+
+enum OrderFlag {
+  MISSING_PHOTO
+  QTY_DELTA
+  AWAITING_ACTION
+}
+
+enum OperationKind {
+  UNLOADING
+  DISPOSAL
+  RESTACK
+  LOADING
+}
+
+enum UnitType {
+  STANDARD
+  XL
+}
+
+enum TrailerType {
+  VAN_53
+  REEFER_53
+  FLATBED
+  CONTAINER_40
+}
+
+enum ServiceType {
+  TRANSLOAD
+  RESTOCK_AND_REWORK
+  STORAGE
+  PICKUP
+}
+
+enum SupplyCategory {
+  SECUREMENT
+  EDGE_PROTECT
+  WRAP
+}
+
+enum OrderEventKind {
+  CREATED
+  SUBMITTED
+  STATUS_CHANGED
+  OPERATION_ADDED
+  PHOTO_ADDED
+  PAID
+  NOTE_ADDED
+}
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  users    User[]
+  orders   Order[]
+  payments Payment[]
+}
+
+model User {
+  id          String    @id @default(cuid())
+  googleSub   String?   @unique
+  email       String    @unique
+  name        String
+  shortCode   String
+  role        UserRole
+  companyId   String
+  avatarUrl   String?
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  company           Company        @relation(fields: [companyId], references: [id])
+  refreshTokens     RefreshToken[]
+  assignedOrders    Order[]        @relation("OrderAssignedTo")
+  createdOrders     Order[]        @relation("OrderCreatedBy")
+  comments          Comment[]
+  orderEvents       OrderEvent[]
+
+  // shortCode ("U1".."U6") identifies a user in the UI within a company; keep it unique per company.
+  @@unique([companyId, shortCode])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Hub {
+  id       String @id @default(cuid())
+  code     String @unique
+  name     String
+  province String
+  city     String
+  address  String
+
+  orders Order[]
+}
+
+model Carrier {
+  id    String  @id @default(cuid())
+  name  String
+  phone String?
+
+  orders Order[]
+}
+
+model Order {
+  id     String      @id @default(cuid())
+  number String      @unique
+  type   OrderType
+  status OrderStatus
+  refN   String?
+
+  hubId String
+  // Nullable: destination is unset for drafts (DRAFT-003) and internal-transfer
+  // fixtures like FR001383, which have no ship-to leg at seed time.
+  destination String?
+
+  scheduledAt DateTime
+  declaredQty Int
+  actualQty   Int?
+  unitType    UnitType
+  trailerType TrailerType?
+
+  carrierId String?
+  // Nullable: only set when the order moves on a company driver rather than
+  // a Carrier record or self pickup (e.g. FR001676 -> "User 5").
+  driverName   String?
+  selfPickup   Boolean       @default(false)
+  services     ServiceType[] @default([])
+
+  dock           String?
+  truckNumber    String?
+  trailerNumber  String?
+  customerName   String?
+  warehouseNote  String?
+  nextAction     String?
+  nextActionDueAt DateTime?
+
+  flags                  OrderFlag[] @default([])
+  declaredUnitBreakdown  Json?
+
+  assignedToId String?
+  createdById  String
+  companyId    String
+
+  totalCents    Int     @default(0)
+  paidAt        DateTime?
+  invoiceNumber String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  hub         Hub       @relation(fields: [hubId], references: [id])
+  carrier     Carrier?  @relation(fields: [carrierId], references: [id])
+  assignedTo  User?     @relation("OrderAssignedTo", fields: [assignedToId], references: [id])
+  createdBy   User      @relation("OrderCreatedBy", fields: [createdById], references: [id])
+  company     Company   @relation(fields: [companyId], references: [id])
+
+  subOrders   SubOrder[]
+  operations  Operation[]
+  supplies    Supply[]
+  attachments Attachment[]
+  comments    Comment[]
+  events      OrderEvent[]
+  payments    Payment[]
+
+  @@index([status])
+  @@index([type])
+  @@index([hubId])
+  @@index([scheduledAt])
+  @@index([companyId])
+}
+
+model SubOrder {
+  id        String      @id @default(cuid())
+  orderId   String
+  code      String      @unique
+  refN      String
+  palletQty Int
+  flags     OrderFlag[] @default([])
+  sortIndex Int
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Operation {
+  id      String        @id @default(cuid())
+  orderId String
+  kind    OperationKind
+  trailer String?
+  qty     Int
+  unitType UnitType
+  appliedAt DateTime
+  billable  Boolean @default(false)
+
+  commentCount Int @default(0)
+  photoCount   Int @default(0)
+  sortIndex    Int
+
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
+}
+
+model Supply {
+  id              String         @id @default(cuid())
+  orderId         String
+  sku             String
+  category        SupplyCategory
+  qty             Int
+  unitPriceCents  Int
+  lineTotalCents  Int
+  sortIndex       Int
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Attachment {
+  id          String  @id @default(cuid())
+  orderId     String?
+  operationId String?
+  url         String
+  label       String
+  createdAt   DateTime @default(now())
+
+  order     Order?     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  operation Operation? @relation(fields: [operationId], references: [id], onDelete: Cascade)
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  orderId   String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id])
+}
+
+model OrderEvent {
+  id         String         @id @default(cuid())
+  orderId    String
+  kind       OrderEventKind
+  label      String
+  occurredAt DateTime
+  actorId    String?
+  meta       Json?
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id])
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  orderId       String?
+  companyId     String
+  amountCents   Int
+  paidAt        DateTime
+  invoiceNumber String?
+
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id])
+}

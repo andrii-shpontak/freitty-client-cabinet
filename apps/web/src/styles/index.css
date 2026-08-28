@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-fc-sidebar: #1f2a3a;
+  --color-fc-accent: #ed1c2e;
+  --color-fc-blue: #2e75b6;
+  --color-fc-blue-dark: #1f4e79;
+  --color-fc-bg: #f7f9fc;
+  --color-fc-bg-alt: #f0f2f5;
+  --color-fc-border: #e5e7eb;
+  --color-fc-muted: #6b7280;
+  --color-fc-ink: #1a1a1a;
+  --color-fc-green: #16a34a;
+  --color-fc-orange: #ea580c;
+  --color-fc-red: #dc2626;
+
+  --color-fc-badge-new-bg: #d1fae5;
+  --color-fc-badge-new-text: #065f46;
+  --color-fc-badge-prog-bg: #dbeafe;
+  --color-fc-badge-prog-text: #1e40af;
+  --color-fc-badge-alert-bg: #fee2e2;
+  --color-fc-badge-alert-text: #991b1b;
+  --color-fc-badge-done-bg: #e5e7eb;
+  --color-fc-badge-done-text: #374151;
+  --color-fc-badge-warn-bg: #fef3c7;
+  --color-fc-badge-warn-text: #92400e;
+  --color-fc-badge-consol-bg: #ede9fe;
+  --color-fc-badge-consol-text: #5b21b6;
+  --color-fc-badge-simple-bg: #cffafe;
+  --color-fc-badge-simple-text: #155e75;
+
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-fc-bg-alt);
+  color: var(--color-fc-ink);
+  font-family: var(--font-sans);
+  line-height: 1.4;
+}
+
+/* Sidebar nav icon glyphs render via currentColor; keep an accessible focus ring
+   that matches the brand accent rather than the browser default. */
+:focus-visible {
+  outline: 2px solid var(--color-fc-blue);
+  outline-offset: 2px;
+}

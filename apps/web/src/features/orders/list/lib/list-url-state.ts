@@ -1,0 +1,90 @@
+import {
+  dateRangeFilterSchema,
+  hubFilterSchema,
+  orderTabSchema,
+  statusFilterSchema,
+  type DateRangeFilter,
+  type HubFilter,
+  type OrderListQuery,
+  type OrderTab,
+  type StatusFilter,
+} from '@freitty/contracts';
+
+export type OrderListView = 'cards' | 'table';
+
+/** Every filter, the active tab/view and the page live here — the URL is the single source of truth (spec §5/§7). */
+export interface OrderListFilters {
+  tab: OrderTab;
+  hub: HubFilter;
+  dateRange: DateRangeFilter;
+  status: StatusFilter;
+  page: number;
+  limit: number;
+  view: OrderListView;
+}
+
+const DEFAULT_FILTERS: OrderListFilters = {
+  tab: 'all',
+  hub: 'ALL',
+  dateRange: 'ALL_TIME',
+  status: 'ANY',
+  page: 1,
+  limit: 6,
+  view: 'cards',
+};
+
+interface EnumLikeSchema {
+  safeParse: (value: unknown) => { success: boolean };
+}
+
+function readEnum<T extends string>(schema: EnumLikeSchema, raw: string | null, fallback: T): T {
+  return raw !== null && schema.safeParse(raw).success ? (raw as T) : fallback;
+}
+
+function readPositiveInt(raw: string | null, fallback: number): number {
+  if (raw === null) return fallback;
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+
+export function readOrderListFilters(searchParams: URLSearchParams): OrderListFilters {
+  return {
+    tab: readEnum(orderTabSchema, searchParams.get('tab'), DEFAULT_FILTERS.tab),
+    hub: readEnum(hubFilterSchema, searchParams.get('hub'), DEFAULT_FILTERS.hub),
+    dateRange: readEnum(dateRangeFilterSchema, searchParams.get('dateRange'), DEFAULT_FILTERS.dateRange),
+    status: readEnum(statusFilterSchema, searchParams.get('status'), DEFAULT_FILTERS.status),
+    page: readPositiveInt(searchParams.get('page'), DEFAULT_FILTERS.page),
+    limit: readPositiveInt(searchParams.get('limit'), DEFAULT_FILTERS.limit),
+    // Pipeline is a disabled tab (top-level-plan.md decision 2) so it never becomes the persisted view.
+    view: searchParams.get('view') === 'table' ? 'table' : DEFAULT_FILTERS.view,
+  };
+}
+
+export function toOrderListQuery(filters: OrderListFilters): OrderListQuery {
+  return {
+    tab: filters.tab,
+    hub: filters.hub,
+    dateRange: filters.dateRange,
+    status: filters.status,
+    page: filters.page,
+    limit: filters.limit,
+  };
+}
+
+export function toQueryString(query: OrderListQuery): string {
+  return new URLSearchParams({
+    tab: query.tab,
+    hub: query.hub,
+    dateRange: query.dateRange,
+    status: query.status,
+    page: String(query.page),
+    limit: String(query.limit),
+  }).toString();
+}
+
+/** Serialises the full filter set (including `view`, which is UI-only and never sent to the API). */
+export function filtersToSearchParams(filters: OrderListFilters): URLSearchParams {
+  const params = new URLSearchParams(toQueryString(toOrderListQuery(filters)));
+  params.set('view', filters.view);
+  return params;
+}
