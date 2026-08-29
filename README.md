@@ -58,11 +58,15 @@ the backend verifies its signature against Google's JWKS and checks `iss`, `aud`
 rotating refresh token in an `httpOnly` cookie. Roles come from our database, never from
 the Google profile.
 
-Because a Google OAuth client ID is not available in this environment, the API also
-exposes `POST /auth/dev-login`, which issues the same token pair for a seeded user.
-It is gated behind `AUTH_DEV_LOGIN_ENABLED` and returns 404 when that flag is off.
-Set `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` and turn the flag off to run
-Google-only.
+Point `GOOGLE_CLIENT_ID` (API) and `VITE_GOOGLE_CLIENT_ID` (web) at the same OAuth
+client ID — the backend needs it as the token's `aud`, the frontend to render the
+button. The login screen falls back to a plain email form whenever the web-side value
+is empty, so a missing client ID looks like a design choice rather than an error.
+
+`POST /auth/dev-login` issues the same token pair for a seeded user without a password.
+It is gated behind `AUTH_DEV_LOGIN_ENABLED`, which returns 404 when off: on locally,
+where the Playwright suite signs in through it, off on any deployment, which leaves
+Google as the only way in.
 
 ## Verification
 
@@ -97,23 +101,30 @@ screen scrolls horizontally.
 
 ## Deployment
 
-- **API** → Railway, from `apps/api/Dockerfile`. The container runs
-  `prisma migrate deploy` on every boot and seeds **only** when `SEED_ON_BOOT=true`
+All three services live in one Railway project: **Postgres**, **api**, **web**.
+
+- **API** → `apps/api/Dockerfile`, configured by the root `railway.json`. The container
+  runs `prisma migrate deploy` on every boot and seeds **only** when `SEED_ON_BOOT=true`
   — the seed truncates every table, so it is an explicit opt-in for the first deploy
   rather than something that runs on each restart. Health check: `/api/v1/health`.
-- **Web** → Vercel (`apps/web/vercel.json`), with `VITE_API_URL` pointed at the
-  Railway domain and that origin whitelisted in the API's `CORS_ORIGINS`.
-- A Vercel domain and a Railway one are **different sites**, so the refresh cookie needs
-  `COOKIE_SAMESITE=none` on the API — under the `lax` default the browser never sends it
-  cross-site and every silent refresh fails, ending each session at the next reload. `none`
-  implies `Secure`, makes `POST /auth/refresh` and `/auth/logout` check the `Origin` header
-  (they are the only routes the cookie alone authenticates), and refuses to boot on a
-  non-HTTPS `CORS_ORIGINS`. Keep `lax` when both halves share a domain.
+- **Web** → `apps/web/Dockerfile`: Vite build, then `serve -s dist`, where `-s` is what
+  keeps a reload of `/orders/FR001676` from 404-ing on static files. Its Railway service
+  must be pointed at **`railway.web.json`**; config in a file overrides the dashboard, so
+  a web service left on the default `railway.json` silently builds the API image instead.
+- Two `*.up.railway.app` subdomains are **different sites** — `up.railway.app` is a public
+  suffix — so the refresh cookie needs `COOKIE_SAMESITE=none` on the API. Under the `lax`
+  default the browser never sends it cross-site and every silent refresh fails, ending each
+  session at the next reload. `none` implies `Secure`, makes `POST /auth/refresh` and
+  `/auth/logout` check the `Origin` header (they are the only routes the cookie alone
+  authenticates), and refuses to boot on a non-HTTPS `CORS_ORIGINS`. Keep `lax` when both
+  halves share a domain.
 
-`VITE_API_URL` is inlined at build time, so changing it requires a **rebuild**, not a
-restart. Set `PUBLIC_WEB_ORIGIN` to the same public web origin: it is the base of every
-generated share link. Left empty it falls back to the first `CORS_ORIGINS` entry, which
-is right for local dev and wrong for anything else.
+`VITE_API_URL` and `VITE_GOOGLE_CLIENT_ID` are inlined at build time — the Dockerfile takes
+them as `ARG`s, so changing either requires a **rebuild**, not a restart. Set
+`PUBLIC_WEB_ORIGIN` to the public web origin: it is the base of every generated share link.
+Left empty it falls back to the first `CORS_ORIGINS` entry, which is right for local dev and
+wrong for anything else. The deployed web origin also has to be listed in the Google client's
+authorized JavaScript origins, or the button loads and then rejects every sign-in.
 
 Step-by-step: **`docs/plans/deploy-runbook.md`**.
 
