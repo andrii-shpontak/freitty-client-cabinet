@@ -106,11 +106,9 @@ export class AuthController {
     if (this.configService.get('COOKIE_SAMESITE', { infer: true }) !== 'none') return;
     const origin = request.headers.origin;
     if (!origin) return;
-    const allowed = this.configService
-      .get('CORS_ORIGINS', { infer: true })
-      .split(',')
-      .map((entry) => entry.trim());
-    if (!allowed.includes(origin)) throw new ForbiddenException('Untrusted origin');
+    if (!this.configService.get('CORS_ORIGINS', { infer: true }).includes(origin)) {
+      throw new ForbiddenException('Untrusted origin');
+    }
   }
 
   private getRefreshCookie(request: FastifyRequest): string | undefined {

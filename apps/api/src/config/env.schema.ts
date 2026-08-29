@@ -16,7 +16,18 @@ export const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
-    CORS_ORIGINS: z.string().default('http://localhost:5173'),
+    // Comma-separated on the wire, split once here: every consumer wants the list, and the
+    // same split/trim had grown a copy in main.ts, the share-link builder and the auth
+    // controller.
+    CORS_ORIGINS: z
+      .string()
+      .default('http://localhost:5173')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean),
+      ),
     // Base of every share link. Kept separate from CORS_ORIGINS because that list is a
     // whitelist with no meaningful order: reading a URL out of its first entry silently
     // pointed production share links at whatever happened to be listed first.
@@ -32,10 +43,9 @@ export const envSchema = z
     // 'none' attaches the refresh cookie to requests from any site, leaving this whitelist as
     // the only thing deciding who can act on the session: a wildcard hands it to every site,
     // a plaintext origin to anyone on the network. Fail the deploy rather than serve that.
-    const unsafe = env.CORS_ORIGINS.split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean)
-      .filter((origin) => !origin.startsWith('https://') && !LOOPBACK_ORIGIN.test(origin));
+    const unsafe = env.CORS_ORIGINS.filter(
+      (origin) => !origin.startsWith('https://') && !LOOPBACK_ORIGIN.test(origin),
+    );
     if (unsafe.length > 0) {
       ctx.addIssue({
         code: 'custom',

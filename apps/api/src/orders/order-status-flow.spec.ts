@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { OrderStatus } from '@freitty/contracts';
-import { canRoleTransition, checkTransition, nextStatusFor, statusFlowFor } from './order-status-flow';
+import { nextStatusInFlow, STATUS_FLOW_BY_TYPE, type OrderStatus } from '@freitty/contracts';
+import { canRoleTransition, checkTransition } from './order-status-flow';
 
 describe('order status flow', () => {
   it('models a consolidation order as the full seven-column board', () => {
-    expect(statusFlowFor('CONSOLIDATION')).toEqual([
+    expect(STATUS_FLOW_BY_TYPE.CONSOLIDATION).toEqual([
       'DRAFT',
       'READY',
       'IN_PROGRESS',
@@ -16,19 +16,19 @@ describe('order status flow', () => {
   });
 
   it('drops CONSOLIDATED and DECONSOLIDATED from the cross-dock flow', () => {
-    expect(statusFlowFor('CROSS_DOCK')).toEqual(['DRAFT', 'READY', 'IN_PROGRESS', 'IN_TRANSIT', 'CLOSED']);
-    expect(nextStatusFor('CROSS_DOCK', 'IN_PROGRESS')).toBe('IN_TRANSIT');
-    expect(nextStatusFor('CONSOLIDATION', 'IN_PROGRESS')).toBe('CONSOLIDATED');
+    expect(STATUS_FLOW_BY_TYPE.CROSS_DOCK).toEqual(['DRAFT', 'READY', 'IN_PROGRESS', 'IN_TRANSIT', 'CLOSED']);
+    expect(nextStatusInFlow('CROSS_DOCK', 'IN_PROGRESS')).toBe('IN_TRANSIT');
+    expect(nextStatusInFlow('CONSOLIDATION', 'IN_PROGRESS')).toBe('CONSOLIDATED');
   });
 
   it('treats CLOSED as terminal', () => {
-    expect(nextStatusFor('CROSS_DOCK', 'CLOSED')).toBeNull();
+    expect(nextStatusInFlow('CROSS_DOCK', 'CLOSED')).toBeNull();
     expect(checkTransition('CROSS_DOCK', 'CLOSED', 'IN_TRANSIT')).toMatchObject({ ok: false });
   });
 
   it('accepts exactly the one-step forward move for each type', () => {
     for (const type of ['CROSS_DOCK', 'CONSOLIDATION'] as const) {
-      const flow = statusFlowFor(type);
+      const flow = STATUS_FLOW_BY_TYPE[type];
       for (let i = 0; i < flow.length - 1; i++) {
         expect(checkTransition(type, flow[i]!, flow[i + 1]!)).toEqual({ ok: true });
       }

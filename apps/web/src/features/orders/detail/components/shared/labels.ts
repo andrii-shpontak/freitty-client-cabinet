@@ -1,4 +1,4 @@
-import type { OrderStatus, ServiceType, SupplyCategory } from '@freitty/contracts';
+import type { ServiceType, SupplyCategory } from '@freitty/contracts';
 import type { BadgeVariant } from '../../../../../components/ui/badge';
 
 export {
@@ -27,17 +27,4 @@ export const SUPPLY_CATEGORY_BADGE_VARIANT: Record<SupplyCategory, BadgeVariant>
   SECUREMENT: 'prog',
   EDGE_PROTECT: 'warn',
   WRAP: 'new',
-};
-
-// Bold label per status shown in the meta grid's "Status flow" step list. Distinct
-// from order-display.ts's coarser statusBadge() grouping (which folds four statuses
-// into one "In progress" label) — the flow needs to highlight one specific step.
-export const STATUS_FLOW_STEP_LABELS: Record<OrderStatus, string> = {
-  DRAFT: 'Draft',
-  READY: 'Ready',
-  IN_PROGRESS: 'In Progress',
-  CONSOLIDATED: 'Consolidated',
-  IN_TRANSIT: 'In Transit',
-  DECONSOLIDATED: 'Deconsolidated',
-  CLOSED: 'Closed',
 };

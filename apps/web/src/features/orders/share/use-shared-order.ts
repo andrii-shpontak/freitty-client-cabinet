@@ -1,8 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { SharedOrderDto } from '@freitty/contracts';
-import { ApiError } from '../../../lib/api-client';
-
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? '';
+import { API_BASE_URL, ApiError } from '../../../lib/api-client';
 
 /**
  * Deliberately not `apiFetch`: the share page is public, and sending the bearer

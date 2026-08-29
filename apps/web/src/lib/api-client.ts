@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? '';
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
 let accessToken: string | null = null;
 
@@ -123,4 +123,23 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 
   return (await parseBody(res)) as T;
+}
+
+/**
+ * Saves an authenticated endpoint's response as a file. Separate from apiFetch, which only
+ * knows how to parse JSON bodies; a plain `<a href>` would reach the route with no bearer
+ * token at all.
+ */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const res = await rawFetch(path, {}, getAccessToken());
+  if (!res.ok) throw new ApiError(res.status, null);
+
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }

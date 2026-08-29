@@ -10,6 +10,7 @@ import {
 } from '@freitty/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Env } from '../config/env.schema';
+import { testEnv } from '../config/env.fixture';
 import type { AuthenticatedUser } from '../common/guards/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { SHARE_TOKEN_AUDIENCE } from './order-share-token';
@@ -21,19 +22,7 @@ import { OrdersService } from './orders.service';
 // test Company/Hub/Carrier/User set (ORDTEST_ prefix) so results never depend on seed row
 // ordering or on the seed run having completed, and everything is torn down in afterAll.
 describe('OrdersService (integration)', () => {
-  const env = {
-    DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql://freitty:freitty@localhost:5435/freitty?schema=public',
-    PORT: 3001,
-    JWT_SECRET: 'test-secret',
-    JWT_ACCESS_TTL: '15m',
-    REFRESH_TTL_DAYS: 30,
-    GOOGLE_CLIENT_ID: '',
-    AUTH_DEV_LOGIN_ENABLED: true,
-    CORS_ORIGINS: 'http://localhost:5173',
-    PUBLIC_WEB_ORIGIN: '',
-    COOKIE_SAMESITE: 'lax',
-    NODE_ENV: 'test',
-  } satisfies Env;
+  const env = testEnv();
   const configService = new ConfigService<Env, true>(env);
   const prisma = new PrismaService(configService);
   const ordersService = new OrdersService(prisma, new JwtService({ secret: 'test-secret' }), configService);
@@ -709,7 +698,7 @@ describe('OrdersService (integration)', () => {
         new JwtService({ secret: 'test-secret' }),
         new ConfigService<Env, true>({
           ...env,
-          CORS_ORIGINS: 'https://api-admin.example.com,https://cabinet.example.com',
+          CORS_ORIGINS: ['https://api-admin.example.com', 'https://cabinet.example.com'],
           PUBLIC_WEB_ORIGIN: 'https://cabinet.example.com/',
         }),
       );

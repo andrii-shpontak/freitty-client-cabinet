@@ -269,18 +269,6 @@ export const updateOrderStatusInputSchema = z.object({
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusInputSchema>;
 
 
-// The seven mockup columns, in board order. DRAFT and CLOSED are the ends of the
-// flow; the five between them are the operational states.
-export const PIPELINE_COLUMNS = [
-  'DRAFT',
-  'READY',
-  'IN_PROGRESS',
-  'CONSOLIDATED',
-  'IN_TRANSIT',
-  'DECONSOLIDATED',
-  'CLOSED',
-] as const;
-
 /**
  * The board reuses the list's filter set so a hub/date/status/search choice narrows
  * both views identically. `page`/`limit` are omitted on purpose: the board pages per

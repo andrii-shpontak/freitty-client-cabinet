@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { Prisma } from '@prisma/client';
 import {
-  PIPELINE_COLUMNS,
+  ORDER_STATUSES,
   type CommentDto,
   type CreateCommentInput,
   type CreateOperationInput,
@@ -486,7 +486,7 @@ export class OrdersService {
     const filtered = buildListWhere(buildCommonWhere(query, user.companyId), query.tab);
 
     const columns = await Promise.all(
-      PIPELINE_COLUMNS.map(async (status) => {
+      ORDER_STATUSES.map(async (status) => {
         const where: Prisma.OrderWhereInput = { AND: [filtered, { status }] };
         const [rows, total] = await Promise.all([
           this.prisma.order.findMany({
@@ -552,7 +552,7 @@ export class OrdersService {
     const explicit = this.configService.get('PUBLIC_WEB_ORIGIN', { infer: true }).trim();
     if (explicit) return explicit.replace(/\/$/, '');
 
-    const origins = this.configService.get('CORS_ORIGINS', { infer: true }).split(',');
-    return (origins[0] ?? '').trim().replace(/\/$/, '');
+    const [first] = this.configService.get('CORS_ORIGINS', { infer: true });
+    return (first ?? '').replace(/\/$/, '');
   }
 }

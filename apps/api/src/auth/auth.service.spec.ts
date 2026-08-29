@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { UnauthorizedException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../config/env.schema';
+import { testEnv } from '../config/env.fixture';
 import type { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
 
@@ -80,17 +81,9 @@ describe('AuthService', () => {
     };
 
     jwtService = new JwtService({ secret: 'test-secret', signOptions: { expiresIn: '15m' } });
-    configService = new ConfigService<Env, true>({
-      DATABASE_URL: 'postgresql://test',
-      PORT: 3001,
-      JWT_SECRET: 'test-secret',
-      JWT_ACCESS_TTL: '15m',
-      REFRESH_TTL_DAYS: 30,
-      GOOGLE_CLIENT_ID: 'test-client-id',
-      AUTH_DEV_LOGIN_ENABLED: true,
-      CORS_ORIGINS: 'http://localhost:5173',
-      NODE_ENV: 'test',
-    } as Env);
+    configService = new ConfigService<Env, true>(
+      testEnv({ DATABASE_URL: 'postgresql://test', GOOGLE_CLIENT_ID: 'test-client-id' }),
+    );
 
     authService = new AuthService(prisma as unknown as PrismaService, jwtService, configService);
   });

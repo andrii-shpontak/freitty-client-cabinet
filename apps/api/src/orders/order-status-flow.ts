@@ -1,43 +1,14 @@
-import type { OrderStatus, OrderType, UserRole } from '@freitty/contracts';
-
-const STATUS_LABELS: Record<OrderStatus, string> = {
-  DRAFT: 'Draft',
-  READY: 'Ready',
-  IN_PROGRESS: 'In Progress',
-  CONSOLIDATED: 'Consolidated',
-  IN_TRANSIT: 'In Transit',
-  DECONSOLIDATED: 'Deconsolidated',
-  CLOSED: 'Closed',
-};
-
-// Board order (contracts' PIPELINE_COLUMNS). CONSOLIDATED and DECONSOLIDATED describe
-// physically merging and splitting a consolidated load, so a CROSS_DOCK order never enters them.
-const CONSOLIDATION_FLOW: readonly OrderStatus[] = [
-  'DRAFT',
-  'READY',
-  'IN_PROGRESS',
-  'CONSOLIDATED',
-  'IN_TRANSIT',
-  'DECONSOLIDATED',
-  'CLOSED',
-];
-
-const CROSS_DOCK_FLOW: readonly OrderStatus[] = ['DRAFT', 'READY', 'IN_PROGRESS', 'IN_TRANSIT', 'CLOSED'];
+import {
+  nextStatusInFlow,
+  ORDER_STATUS_LABELS,
+  STATUS_FLOW_BY_TYPE,
+  type OrderStatus,
+  type OrderType,
+  type UserRole,
+} from '@freitty/contracts';
 
 export function statusLabel(status: OrderStatus): string {
-  return STATUS_LABELS[status];
-}
-
-export function statusFlowFor(type: OrderType): readonly OrderStatus[] {
-  return type === 'CONSOLIDATION' ? CONSOLIDATION_FLOW : CROSS_DOCK_FLOW;
-}
-
-/** The single status an order of this type may move to next, or null when it is already CLOSED. */
-export function nextStatusFor(type: OrderType, current: OrderStatus): OrderStatus | null {
-  const flow = statusFlowFor(type);
-  const index = flow.indexOf(current);
-  if (index === -1 || index === flow.length - 1) return null;
-  return flow[index + 1] ?? null;
+  return ORDER_STATUS_LABELS[status];
 }
 
 export type TransitionCheck = { ok: true } | { ok: false; reason: string };
@@ -48,15 +19,14 @@ export function checkTransition(type: OrderType, current: OrderStatus, target: O
     return { ok: false, reason: `Order is already ${statusLabel(target)}` };
   }
 
-  const flow = statusFlowFor(type);
-  if (!flow.includes(target)) {
+  if (!STATUS_FLOW_BY_TYPE[type].includes(target)) {
     return {
       ok: false,
       reason: `${statusLabel(target)} does not apply to a ${type === 'CONSOLIDATION' ? 'consolidation' : 'cross-dock'} order`,
     };
   }
 
-  const next = nextStatusFor(type, current);
+  const next = nextStatusInFlow(type, current);
   if (next === null) {
     return { ok: false, reason: `Order is ${statusLabel(current)} and cannot be moved further` };
   }

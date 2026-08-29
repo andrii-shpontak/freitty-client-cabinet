@@ -19,10 +19,7 @@ async function bootstrap(): Promise<void> {
 
   await app.register(cookie);
   await app.register(cors, {
-    origin: config
-      .get('CORS_ORIGINS', { infer: true })
-      .split(',')
-      .map((origin) => origin.trim()),
+    origin: config.get('CORS_ORIGINS', { infer: true }),
     credentials: true,
     // @fastify/cors defaults to GET,HEAD,POST only, which would make the browser block the
     // draft-editing PATCH even though the route itself works.

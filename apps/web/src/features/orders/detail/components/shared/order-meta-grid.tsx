@@ -1,15 +1,9 @@
 import type { ReactNode } from 'react';
-import type { OrderDetailDto } from '@freitty/contracts';
+import { ORDER_STATUS_LABELS, type OrderDetailDto } from '@freitty/contracts';
 import { Card } from '../../../../../components/ui/card';
 import { Badge } from '../../../../../components/ui/badge';
 import { formatDate } from '../../../../../lib/order-display';
-import {
-  HUB_PROVINCE,
-  SERVICE_BADGE_VARIANT,
-  SERVICE_LABELS,
-  STATUS_FLOW_STEP_LABELS,
-  TRAILER_TYPE_LABELS,
-} from './labels';
+import { HUB_PROVINCE, SERVICE_BADGE_VARIANT, SERVICE_LABELS, TRAILER_TYPE_LABELS } from './labels';
 
 interface OrderMetaGridProps {
   order: OrderDetailDto;
@@ -37,7 +31,7 @@ export function OrderMetaGrid({ order }: OrderMetaGridProps) {
     order.truckNumber || order.trailerNumber
       ? `${order.truckNumber ?? EM_DASH} / ${order.trailerNumber ?? EM_DASH}`
       : EM_DASH;
-  const currentStepLabel = STATUS_FLOW_STEP_LABELS[order.status];
+  const currentStepLabel = ORDER_STATUS_LABELS[order.status];
 
   return (
     <Card className="mb-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">

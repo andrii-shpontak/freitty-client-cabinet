@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Env } from '../config/env.schema';
+import { testEnv } from '../config/env.fixture';
 import { PrismaService } from '../prisma/prisma.service';
 import { DashboardService } from './dashboard.service';
 
@@ -19,17 +20,7 @@ const daysAgo = (n: number) => new Date(anchorNoon.getTime() - n * 24 * 60 * 60 
 
 function buildPrisma(): PrismaService {
   return new PrismaService(
-    new ConfigService<Env, true>({
-      DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql://freitty:freitty@localhost:5435/freitty?schema=public',
-      PORT: 3001,
-      JWT_SECRET: 'test-secret',
-      JWT_ACCESS_TTL: '15m',
-      REFRESH_TTL_DAYS: 30,
-      GOOGLE_CLIENT_ID: '',
-      AUTH_DEV_LOGIN_ENABLED: true,
-      CORS_ORIGINS: 'http://localhost:5173',
-      NODE_ENV: 'test',
-    } as Env),
+    new ConfigService<Env, true>(testEnv()),
   );
 }
 

@@ -5,9 +5,8 @@ import type {
   OrderDetailDto,
   ShareLinkDto,
 } from '@freitty/contracts';
-import { apiFetch } from '../../../../lib/api-client';
+import { apiFetch, downloadFile } from '../../../../lib/api-client';
 import { queryKeys } from '../../../../lib/query-keys';
-import { downloadBolPdf } from '../lib/download-bol-pdf';
 
 /**
  * `POST /operations` and `POST /supplies` both answer with the whole refreshed
@@ -55,5 +54,7 @@ export function useShareLink(number: string) {
 }
 
 export function useBolDownload(number: string) {
-  return useMutation({ mutationFn: () => downloadBolPdf(number) });
+  return useMutation({
+    mutationFn: () => downloadFile(`/orders/${encodeURIComponent(number)}/bol.pdf`, `${number}-BOL.pdf`),
+  });
 }
