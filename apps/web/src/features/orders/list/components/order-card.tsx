@@ -48,7 +48,7 @@ function RefN({ order }: { order: OrderListItemDto }) {
   }
   if (order.refN) {
     return (
-      <span className="text-[11px] text-fc-muted">
+      <span className="break-words text-[11px] text-fc-muted">
         <span className="font-medium text-fc-ink">Ref N:</span> {order.refN}
       </span>
     );
@@ -149,17 +149,17 @@ export function OrderCard({ order }: OrderCardProps) {
           <Link
             to={`/orders/new?draft=${order.number}`}
             onClick={stopPropagation}
-            className="font-semibold text-fc-blue hover:underline"
+            className="min-w-0 flex-1 truncate font-semibold text-fc-blue hover:underline"
           >
             Continue editing →
           </Link>
         ) : (
-          <div className={clsx('font-semibold', isFlagged ? 'text-fc-red' : 'text-fc-ink')}>
+          <div className={clsx('min-w-0 flex-1 truncate font-semibold', isFlagged ? 'text-fc-red' : 'text-fc-ink')}>
             {isFlagged && '⚠ '}
             {order.nextAction ?? '—'}
           </div>
         )}
-        <div className="flex items-center gap-2.5 text-[13px] text-fc-muted" onClick={stopPropagation}>
+        <div className="flex shrink-0 items-center gap-2.5 text-[13px] text-fc-muted" onClick={stopPropagation}>
           {order.isDraft ? (
             <button type="button" aria-label="Delete draft" className="hover:text-fc-red">
               🗑

@@ -71,7 +71,9 @@ export function LoginPage() {
       window.google.accounts.id.renderButton(buttonHost, {
         theme: 'outline',
         size: 'large',
-        width: 320,
+        // Fixed pixel width, so clamp to whatever the card actually has on a narrow
+        // screen — otherwise the GSI button overflows the viewport below ~380px.
+        width: Math.min(320, buttonHost.clientWidth || 320),
       });
     };
     document.body.appendChild(script);
@@ -103,7 +105,7 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-fc-bg-alt px-4">
-      <Card className="w-full max-w-sm p-8 shadow-sm">
+      <Card className="w-full max-w-sm p-6 shadow-sm sm:p-8">
         <div className="mb-8 text-center">
           <div className="text-2xl font-extrabold tracking-tight text-fc-sidebar">
             FREITT<span className="text-fc-accent">Y</span>

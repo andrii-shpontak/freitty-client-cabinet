@@ -49,7 +49,7 @@ function PipelineColumn({ column, drag, onDropCard, children }: PipelineColumnPr
         onDropCard(column.status);
       }}
       className={clsx(
-        'flex w-[250px] shrink-0 flex-col rounded-[10px] border bg-fc-bg transition-colors',
+        'flex w-[260px] shrink-0 flex-col rounded-[10px] border bg-fc-bg transition-colors sm:w-[280px] lg:w-[250px]',
         isTarget ? 'border-fc-blue border-dashed bg-fc-blue/5' : 'border-fc-border',
         isTarget && isOver && 'bg-fc-blue/10',
         isBlocked && 'opacity-40',

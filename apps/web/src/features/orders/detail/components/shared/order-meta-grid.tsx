@@ -35,7 +35,7 @@ export function OrderMetaGrid({ order }: OrderMetaGridProps) {
 
   return (
     <Card className="mb-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-      <div className="grid grid-cols-[130px_1fr] gap-x-3.5 gap-y-1.5 text-[13px]">
+      <div className="grid grid-cols-[100px_1fr] gap-x-3.5 gap-y-1.5 text-[13px] sm:grid-cols-[130px_1fr]">
         <MetaRow label="Customer">
           <span className="font-semibold">{order.customerName ?? EM_DASH}</span>
         </MetaRow>
@@ -93,7 +93,7 @@ export function OrderMetaGrid({ order }: OrderMetaGridProps) {
           )}
         </MetaRow>
       </div>
-      <div className="grid grid-cols-[130px_1fr] gap-x-3.5 gap-y-1.5 text-[13px]">
+      <div className="grid grid-cols-[100px_1fr] gap-x-3.5 gap-y-1.5 text-[13px] sm:grid-cols-[130px_1fr]">
         <MetaRow label="Carrier">
           <span className="font-semibold">{order.carrierLabel}</span>
         </MetaRow>
@@ -121,7 +121,7 @@ export function OrderMetaGrid({ order }: OrderMetaGridProps) {
         </MetaRow>
         <MetaRow label="Deltas detected">
           {order.deltaCount > 0 ? (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
               <Badge variant="warn">{order.deltaCount} (q-ty)</Badge>
               <span className="text-[11px] text-fc-muted">see Operations below</span>
             </span>

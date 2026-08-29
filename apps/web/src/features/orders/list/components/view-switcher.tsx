@@ -14,7 +14,7 @@ const OPTIONS: { value: OrderListView; label: string }[] = [
 
 const OPTION_CLASS = (active: boolean) =>
   clsx(
-    'rounded px-2.5 py-1 text-[12px] font-semibold transition-colors',
+    'rounded px-2.5 py-2 text-[12px] font-semibold transition-colors sm:py-1',
     active ? 'bg-white text-fc-ink shadow-sm' : 'text-fc-muted hover:text-fc-ink',
   );
 

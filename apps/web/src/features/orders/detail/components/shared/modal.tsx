@@ -30,13 +30,18 @@ export function Modal({ title, open, onClose, children, className }: ModalProps)
         aria-modal="true"
         aria-label={title}
         className={clsx(
-          'relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-[10px] border border-fc-border bg-white shadow-xl',
+          'relative z-10 flex max-h-[90vh] w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-[10px] border border-fc-border bg-white shadow-xl sm:w-full',
           className,
         )}
       >
-        <div className="flex items-center justify-between border-b border-fc-border px-4 py-3">
-          <h2 className="text-[14px] font-bold text-fc-sidebar">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-fc-muted hover:text-fc-ink">
+        <div className="flex min-w-0 items-center justify-between border-b border-fc-border px-4 py-3">
+          <h2 className="min-w-0 truncate text-[14px] font-bold text-fc-sidebar">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-mr-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fc-muted hover:bg-fc-bg-alt hover:text-fc-ink"
+          >
             ✕
           </button>
         </div>

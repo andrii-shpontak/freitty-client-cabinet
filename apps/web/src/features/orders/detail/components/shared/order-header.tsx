@@ -25,7 +25,7 @@ export function OrderHeader({ order }: OrderHeaderProps) {
         📦
       </span>
       <span className="text-[13px] text-fc-muted">Order#:</span>
-      <strong className="text-[15px] text-fc-sidebar">{order.number}</strong>
+      <strong className="min-w-0 break-all text-[15px] text-fc-sidebar">{order.number}</strong>
       <Badge variant={type.variant}>{type.label}</Badge>
       <Badge variant={stock.variant}>{stock.label}</Badge>
       {order.nextAction && <Badge variant="prog">{order.nextAction}</Badge>}

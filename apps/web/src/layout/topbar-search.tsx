@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 const ORDERS_PATH = '/orders';
 
 /** Topbar search. Submits into the order list's `q` param (spec §7) — the backend matches order number, Ref N and sub-order Ref N. */
-export function TopbarSearch() {
+export function TopbarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -38,18 +38,19 @@ export function TopbarSearch() {
     <form
       role="search"
       onSubmit={handleSubmit}
-      className="flex max-w-[420px] flex-1 items-center gap-2 rounded-lg bg-fc-bg-alt px-3.5 py-2 text-[13px]"
+      className="flex min-w-0 max-w-[420px] flex-1 items-center gap-2 rounded-lg bg-fc-bg-alt px-2.5 py-2 text-[13px] sm:px-3.5"
     >
       <button type="submit" aria-label="Search" className="text-fc-muted">
         🔍
       </button>
       <input
         type="search"
+        autoFocus={autoFocus}
         value={term}
         onChange={(event) => setTerm(event.target.value)}
         aria-label="Search orders, invoices, documents"
         placeholder="Search orders, invoices, documents…"
-        className="w-full bg-transparent text-fc-ink placeholder:text-fc-muted focus:outline-none"
+        className="w-full min-w-0 bg-transparent text-fc-ink placeholder:text-fc-muted focus:outline-none"
       />
     </form>
   );

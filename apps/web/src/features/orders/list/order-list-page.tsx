@@ -109,7 +109,7 @@ export function OrderListPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-bold text-fc-sidebar">All Orders</h1>
         <div className="ml-auto flex flex-col items-end gap-1">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={() => void handleExport()} disabled={isExporting}>
               📥 {isExporting ? 'Exporting…' : 'Export CSV'}
             </Button>
@@ -216,7 +216,7 @@ export function OrderListPage() {
       )}
 
       {!isPipeline && items.length > 0 && (
-        <div className="mt-5 flex items-center justify-between text-[12px] text-fc-muted">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-fc-muted">
           <div>
             Showing {items.length} of {total}
           </div>

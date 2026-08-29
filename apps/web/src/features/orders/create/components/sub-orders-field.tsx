@@ -45,7 +45,10 @@ export function SubOrdersField({ rows, onChange, errors, orderNumberForPreview }
           const refError = errors[`subOrders.${index}.refN`];
           const qtyError = errors[`subOrders.${index}.palletQty`];
           return (
-            <div key={row.localId} className="grid grid-cols-[100px_1fr_140px_32px] items-start gap-3 rounded-md border border-fc-border bg-fc-bg p-3">
+            <div
+              key={row.localId}
+              className="grid grid-cols-1 items-start gap-3 rounded-md border border-fc-border bg-fc-bg p-3 sm:grid-cols-[100px_1fr_140px_32px]"
+            >
               <div>
                 <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-gray-700">Code</span>
                 <div className="rounded-md border border-dashed border-fc-border bg-white px-2 py-2 text-[12px] font-semibold text-fc-blue-dark">
@@ -75,7 +78,7 @@ export function SubOrdersField({ rows, onChange, errors, orderNumberForPreview }
                 onClick={() => removeRow(row.localId)}
                 disabled={rows.length <= 1}
                 aria-label="Remove sub-order"
-                className="mt-6 flex h-8 w-8 items-center justify-center rounded-md text-fc-muted hover:bg-fc-bg-alt hover:text-fc-red disabled:cursor-not-allowed disabled:opacity-30"
+                className="flex h-9 w-9 items-center justify-center rounded-md text-fc-muted hover:bg-fc-bg-alt hover:text-fc-red disabled:cursor-not-allowed disabled:opacity-30 sm:mt-6 sm:h-8 sm:w-8"
               >
                 ✕
               </button>

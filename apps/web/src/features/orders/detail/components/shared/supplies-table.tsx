@@ -49,10 +49,12 @@ export function SuppliesTable({ orderNumber, supplies, subtotalCents }: Supplies
 
   return (
     <div className="overflow-hidden rounded-[10px] border border-fc-border bg-white">
-      <div className="flex items-center justify-between border-b border-fc-border px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fc-border px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
           <strong className="text-fc-sidebar">Supplies</strong>
-          <span className="text-[11px] text-fc-muted">mandatory stock items purchased as Platform Sale</span>
+          <span className="hidden text-[11px] text-fc-muted sm:inline">
+            mandatory stock items purchased as Platform Sale
+          </span>
         </div>
         <Button
           variant="secondary"
@@ -64,15 +66,19 @@ export function SuppliesTable({ orderNumber, supplies, subtotalCents }: Supplies
           + Supply
         </Button>
       </div>
-      <div className="overflow-x-auto">
-        <Table columns={columns} data={supplies} getRowKey={(s) => s.id} emptyMessage="No supplies added yet." />
-      </div>
+      <Table
+        columns={columns}
+        data={supplies}
+        getRowKey={(s) => s.id}
+        emptyMessage="No supplies added yet."
+        minWidth="min-w-[560px]"
+      />
       {supplies.length > 0 && (
-        <div className="flex items-center justify-between border-t border-fc-border bg-fc-bg px-3.5 py-2.5 text-[12px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-fc-border bg-fc-bg px-3.5 py-2.5 text-[12px]">
           <span className="font-semibold text-fc-muted">Supply subtotal</span>
           <span className="flex items-center gap-3">
             <strong className="text-fc-sidebar">{formatMoney(subtotalCents)}</strong>
-            <span className="text-[11px] text-fc-muted">→ Invoice line items</span>
+            <span className="hidden text-[11px] text-fc-muted sm:inline">→ Invoice line items</span>
           </span>
         </div>
       )}

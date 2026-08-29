@@ -40,10 +40,10 @@ export function ActivityPanel() {
   });
 
   return (
-    <div className="mt-6 rounded-[10px] border border-[#E2E8F0] bg-white p-5 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-      <div className="mb-4 flex items-center justify-between">
+    <div className="mt-6 rounded-[10px] border border-[#E2E8F0] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] sm:p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-bold text-fc-sidebar">📊 Your activity</h2>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {GRANULARITY_OPTIONS.map((option) => (
             <Chip key={option.key} active={granularity === option.key} onClick={() => setGranularity(option.key)}>
               {option.label}
@@ -62,8 +62,8 @@ export function ActivityPanel() {
 
       {data && (
         <>
-          <div className="grid grid-cols-2 gap-5">
-            <div>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="min-w-0">
               <div className="mb-2 flex items-baseline justify-between">
                 <span className="text-[12px] font-semibold uppercase tracking-wide text-[#64748B]">Completed orders</span>
                 <span className="text-xl font-extrabold text-fc-green">
@@ -80,7 +80,7 @@ export function ActivityPanel() {
               </ResponsiveContainer>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <div className="mb-2 flex items-baseline justify-between">
                 <span className="text-[12px] font-semibold uppercase tracking-wide text-[#64748B]">Spend</span>
                 <span className="text-xl font-extrabold text-fc-accent">

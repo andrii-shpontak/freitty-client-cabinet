@@ -14,7 +14,7 @@ export interface StepIndicatorProps {
 /** Mirrors the mockup's `.wz` wizard header: numbered circles, done/active states. */
 export function StepIndicator({ current }: StepIndicatorProps) {
   return (
-    <div className="flex rounded-t-[10px] border-b border-fc-border bg-fc-bg px-6 py-4">
+    <div className="flex rounded-t-[10px] border-b border-fc-border bg-fc-bg px-3 py-4 sm:px-6">
       {STEPS.map(({ step, label }) => {
         const isActive = step === current;
         const isDone = step < current;
@@ -22,7 +22,7 @@ export function StepIndicator({ current }: StepIndicatorProps) {
           <div
             key={step}
             className={clsx(
-              'flex flex-1 items-center gap-2.5 text-xs',
+              'flex min-w-0 flex-1 items-center gap-2.5 text-xs',
               isActive ? 'font-bold text-fc-sidebar' : 'text-fc-muted',
             )}
           >
@@ -36,7 +36,7 @@ export function StepIndicator({ current }: StepIndicatorProps) {
             >
               {isDone ? '✓' : step}
             </span>
-            <span>{label}</span>
+            <span className={clsx('truncate', !isActive && 'hidden sm:inline')}>{label}</span>
           </div>
         );
       })}

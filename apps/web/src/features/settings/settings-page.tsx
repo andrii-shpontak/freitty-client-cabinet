@@ -32,8 +32,8 @@ const HUB_COLUMNS = [
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-fc-border py-2 last:border-b-0">
-      <span className="text-[12px] text-fc-muted">{label}</span>
-      <span className="text-[13px] font-semibold text-fc-ink">{children}</span>
+      <span className="shrink-0 text-[12px] text-fc-muted">{label}</span>
+      <span className="min-w-0 break-words text-[13px] font-semibold text-fc-ink">{children}</span>
     </div>
   );
 }
@@ -59,20 +59,20 @@ export function SettingsPage() {
     <div>
       <h1 className="mb-5 text-[22px] font-bold text-fc-sidebar">Settings</h1>
 
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <Card accent="blue">
           <h2 className="mb-3 text-sm font-bold text-fc-sidebar">Profile</h2>
           <div className="mb-3 flex items-center gap-3">
             {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
+              <img src={user.avatarUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
             ) : (
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-fc-blue to-fc-blue-dark text-sm font-bold text-white">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fc-blue to-fc-blue-dark text-sm font-bold text-white">
                 {user ? initials(user.name) : '·'}
               </div>
             )}
-            <div>
-              <div className="text-[15px] font-bold text-fc-ink">{user?.name}</div>
-              <div className="text-[12px] text-fc-muted">{user?.email}</div>
+            <div className="min-w-0">
+              <div className="break-words text-[15px] font-bold text-fc-ink">{user?.name}</div>
+              <div className="break-words text-[12px] text-fc-muted">{user?.email}</div>
             </div>
           </div>
           <Row label="Short code">{user?.shortCode}</Row>

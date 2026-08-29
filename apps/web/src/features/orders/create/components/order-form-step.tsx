@@ -52,7 +52,7 @@ export function OrderFormStep({
         e.preventDefault();
         onNext();
       }}
-      className="flex flex-col gap-8 p-6"
+      className="flex flex-col gap-8 p-4 sm:p-6"
     >
       <section>
         <h2 className={SECTION_TITLE_CLASS}>Order details</h2>
@@ -158,7 +158,7 @@ export function OrderFormStep({
       <section>
         <h2 className={SECTION_TITLE_CLASS}>Carrier</h2>
         <div className="flex flex-col gap-3">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Chip type="button" active={form.carrierMode === 'CARRIER'} onClick={() => onChange({ carrierMode: 'CARRIER' })}>
               Carrier
             </Chip>
@@ -241,7 +241,7 @@ export function OrderFormStep({
         </FormField>
       </section>
 
-      <div className="flex items-center justify-between border-t border-fc-border pt-5">
+      <div className="flex flex-col gap-3 border-t border-fc-border pt-5 sm:flex-row sm:items-center sm:justify-between">
         {canGoBack ? (
           <Button type="button" variant="ghost" onClick={onBack}>
             ← Back

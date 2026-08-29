@@ -22,7 +22,7 @@ export function DashboardKpis({ summary }: DashboardKpisProps) {
   const { activeOrders, completed, needAttention } = summary;
 
   return (
-    <div className="mb-5 grid grid-cols-4 gap-3">
+    <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Card accent="blue">
         <div className="mb-1.5 text-[11px] uppercase tracking-wide text-fc-muted">Active Orders</div>
         <div className="text-2xl font-bold text-fc-sidebar">{activeOrders.value}</div>

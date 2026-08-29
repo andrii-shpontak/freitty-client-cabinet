@@ -34,14 +34,14 @@ export function TimelineDrawer({ orderNumber, open, onClose }: TimelineDrawerPro
         onClick={onClose}
         className="absolute inset-0 bg-black/30"
       />
-      <aside className="relative z-10 flex h-full w-[360px] flex-col overflow-y-auto border-l border-fc-border bg-white p-5 shadow-xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-fc-sidebar">🕘 Timeline · {orderNumber}</h2>
+      <aside className="relative z-10 flex h-full w-full flex-col overflow-y-auto border-l border-fc-border bg-white p-4 shadow-xl sm:w-[360px] sm:p-5">
+        <div className="mb-4 flex min-w-0 items-center justify-between gap-2">
+          <h2 className="min-w-0 truncate text-[15px] font-bold text-fc-sidebar">🕘 Timeline · {orderNumber}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="text-fc-muted hover:text-fc-ink"
+            className="-mr-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fc-muted hover:bg-fc-bg-alt hover:text-fc-ink"
           >
             ✕
           </button>

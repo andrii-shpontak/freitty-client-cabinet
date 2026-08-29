@@ -46,7 +46,7 @@ export function TypePickerStep({ onSelect }: TypePickerStepProps) {
       <h1 className="mb-1 text-xl font-bold text-fc-sidebar">New order</h1>
       <p className="mb-6 text-[13px] text-fc-muted">Pick the order type to continue — this determines which fields you'll fill in next.</p>
       <div
-        className="grid grid-cols-1 gap-5 rounded-[14px] p-8 sm:grid-cols-2"
+        className="grid grid-cols-1 gap-5 rounded-[14px] p-5 sm:grid-cols-2 sm:p-8"
         style={{ background: 'linear-gradient(135deg, #F7F9FC 0%, #E5EBF4 100%)' }}
       >
         {CARDS.map((card) => (
@@ -55,7 +55,7 @@ export function TypePickerStep({ onSelect }: TypePickerStepProps) {
             type="button"
             onClick={() => onSelect(card.type)}
             className={clsx(
-              'flex flex-col gap-4 rounded-[14px] border-2 border-transparent bg-white p-7 text-left transition-all',
+              'flex flex-col gap-4 rounded-[14px] border-2 border-transparent bg-white p-5 text-left transition-all sm:p-7',
               'hover:-translate-y-0.5 hover:border-fc-blue hover:shadow-[0_8px_24px_rgba(31,78,121,.12)]',
             )}
           >

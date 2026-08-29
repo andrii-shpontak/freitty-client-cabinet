@@ -51,7 +51,7 @@ export function OrderIconBar({
       <Button variant="secondary" onClick={onOpenTimeline} title="Order timeline">
         🕘
       </Button>
-      <div className="ml-auto flex gap-2">
+      <div className="ml-auto flex flex-wrap gap-2">
         <Button variant="secondary" onClick={onOpenShare} title="Create a read-only share link">
           📷 Share QR
         </Button>

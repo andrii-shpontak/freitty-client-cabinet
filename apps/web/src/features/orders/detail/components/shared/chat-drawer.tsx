@@ -70,13 +70,18 @@ export function ChatDrawer({ orderNumber, open, onClose }: ChatDrawerProps) {
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
       <button type="button" aria-label="Close chat" onClick={onClose} className="absolute inset-0 bg-black/30" />
-      <aside className="relative z-10 flex h-full w-[360px] flex-col border-l border-fc-border bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-fc-border px-4 py-3.5">
-          <h2 className="flex items-center gap-2.5 text-[14px] font-bold text-fc-sidebar">
-            <span className="h-2 w-2 rounded-full bg-fc-green" aria-hidden />
-            Chat · {orderNumber}
+      <aside className="relative z-10 flex h-full w-full flex-col border-l border-fc-border bg-white shadow-xl sm:w-[360px]">
+        <div className="flex min-w-0 items-center justify-between border-b border-fc-border px-4 py-3.5">
+          <h2 className="flex min-w-0 items-center gap-2.5 text-[14px] font-bold text-fc-sidebar">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-fc-green" aria-hidden />
+            <span className="truncate">Chat · {orderNumber}</span>
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-fc-muted hover:text-fc-ink">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-mr-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fc-muted hover:bg-fc-bg-alt hover:text-fc-ink"
+          >
             ✕
           </button>
         </div>

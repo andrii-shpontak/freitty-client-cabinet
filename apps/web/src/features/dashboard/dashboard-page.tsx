@@ -65,7 +65,7 @@ export function DashboardPage() {
         <EmptyState icon="📦" title="No active orders" description="New orders will show up here." />
       )}
       {ordersQuery.data && ordersQuery.data.items.length > 0 && (
-        <div className="grid grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           {ordersQuery.data.items.map((order) => (
             <OrderSummaryCard key={order.number} order={order} />
           ))}

@@ -60,7 +60,7 @@ export function OrderCardCompact({ order, draggable, onDragStart, onDragEnd }: O
       </div>
 
       {order.refN && (
-        <div className="text-[11px] text-fc-muted">
+        <div className="break-words text-[11px] text-fc-muted">
           <span className="font-medium text-fc-ink">Ref N:</span> {order.refN}
         </div>
       )}
@@ -77,8 +77,10 @@ export function OrderCardCompact({ order, draggable, onDragStart, onDragEnd }: O
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-fc-border pt-2 text-[11px]">
-        <Badge variant={status.variant}>{status.label}</Badge>
-        <span className={clsx('truncate font-semibold', isFlagged ? 'text-fc-red' : 'text-fc-muted')}>
+        <Badge variant={status.variant} className="shrink-0">
+          {status.label}
+        </Badge>
+        <span className={clsx('min-w-0 flex-1 truncate font-semibold', isFlagged ? 'text-fc-red' : 'text-fc-muted')}>
           {isFlagged && '⚠ '}
           {order.nextAction ?? '—'}
         </span>

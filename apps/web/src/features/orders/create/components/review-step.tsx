@@ -24,9 +24,9 @@ export interface ReviewStepProps {
 
 function SummaryRow({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-fc-border py-2.5 text-[13px] last:border-b-0">
+    <div className="flex flex-col gap-1 border-b border-fc-border py-2.5 text-[13px] last:border-b-0 sm:flex-row sm:justify-between sm:gap-4">
       <span className="text-fc-muted">{label}</span>
-      <span className="text-right font-semibold text-fc-ink">{value}</span>
+      <span className="min-w-0 break-words text-left font-semibold text-fc-ink sm:text-right">{value}</span>
     </div>
   );
 }
@@ -46,13 +46,13 @@ export function ReviewStep({
   const carrierLabel = form.carrierMode === 'SELF_PICKUP' ? `Self pickup${form.driverName ? ` · ${form.driverName}` : ''}` : (carrier?.name ?? '—');
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
       <div>
         <h1 className="mb-1 text-xl font-bold text-fc-sidebar">Review & create</h1>
         <p className="text-[13px] text-fc-muted">Double-check the details below — you can still go back and edit anything.</p>
       </div>
 
-      <div className="rounded-[10px] border border-fc-border bg-white p-5">
+      <div className="rounded-[10px] border border-fc-border bg-white p-4 sm:p-5">
         <SummaryRow label="Order type" value={form.type === OrderType.CONSOLIDATION ? 'Consolidation' : 'Cross-Dock'} />
         <SummaryRow label="Order number" value={orderNumberForPreview} />
         <SummaryRow label="Hub" value={hub ? `${hub.name} (${hub.province})` : '—'} />
@@ -72,13 +72,16 @@ export function ReviewStep({
       </div>
 
       {form.type === OrderType.CONSOLIDATION && (
-        <div className="rounded-[10px] border border-fc-border bg-white p-5">
+        <div className="rounded-[10px] border border-fc-border bg-white p-4 sm:p-5">
           <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-fc-muted">
             Sub-orders ({form.subOrders.length})
           </h2>
           <div className="flex flex-col gap-2">
             {form.subOrders.map((row, index) => (
-              <div key={row.localId} className="flex items-center justify-between rounded-md bg-fc-bg px-3 py-2 text-[13px]">
+              <div
+                key={row.localId}
+                className="flex flex-col items-start gap-1 rounded-md bg-fc-bg px-3 py-2 text-[13px] sm:flex-row sm:items-center sm:justify-between"
+              >
                 <span className="font-semibold text-fc-blue-dark">
                   {orderNumberForPreview}-{index + 1}
                 </span>
@@ -96,11 +99,11 @@ export function ReviewStep({
         </div>
       )}
 
-      <div className="flex items-center justify-between border-t border-fc-border pt-5">
+      <div className="flex flex-col gap-3 border-t border-fc-border pt-5 sm:flex-row sm:items-center sm:justify-between">
         <Button type="button" variant="ghost" onClick={onBack}>
           ← Back
         </Button>
-        <div className="flex gap-2.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row">
           <Button type="button" variant="secondary" onClick={secondaryAction.onClick} disabled={secondaryAction.disabled}>
             {secondaryAction.label}
           </Button>

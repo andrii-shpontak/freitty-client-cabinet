@@ -67,14 +67,13 @@ export function OperationsTable({ orderNumber, operations }: OperationsTableProp
           + Operation
         </Button>
       </div>
-      <div className="overflow-x-auto">
-        <Table
-          columns={columns}
-          data={operations}
-          getRowKey={(op) => op.id}
-          emptyMessage="No operations recorded yet."
-        />
-      </div>
+      <Table
+        columns={columns}
+        data={operations}
+        getRowKey={(op) => op.id}
+        emptyMessage="No operations recorded yet."
+        minWidth="min-w-[560px]"
+      />
       <AddOperationModal orderNumber={orderNumber} open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );

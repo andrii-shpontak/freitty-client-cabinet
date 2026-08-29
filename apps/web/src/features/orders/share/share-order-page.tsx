@@ -78,13 +78,13 @@ export function SharePage() {
   return (
     <ShareFrame>
       <div className="overflow-hidden rounded-[10px] border border-fc-border bg-white">
-        <div className="flex flex-wrap items-center gap-2 border-b border-fc-border px-5 py-4">
-          <strong className="text-[15px] text-fc-sidebar">{data.number}</strong>
+        <div className="flex flex-wrap items-center gap-2 border-b border-fc-border px-4 py-4 sm:px-5">
+          <strong className="min-w-0 break-all text-[15px] text-fc-sidebar">{data.number}</strong>
           <Badge variant={type.variant}>{type.label}</Badge>
           <Badge variant={status.variant}>{status.label}</Badge>
         </div>
 
-        <div className="px-5 py-2">
+        <div className="px-4 py-2 sm:px-5">
           <ShareRow label="Ref N" value={data.refN ?? EM_DASH} />
           <ShareRow label="Hub" value={data.hubName} />
           <ShareRow label="Scheduled" value={formatDate(data.scheduledAt, { withTime: true })} />
@@ -95,7 +95,7 @@ export function SharePage() {
         </div>
 
         {data.subOrders.length > 0 && (
-          <div className="overflow-x-auto border-t border-fc-border">
+          <div className="border-t border-fc-border">
             <Table
               columns={subOrderColumns}
               data={data.subOrders}

@@ -76,8 +76,14 @@ export function OrderTable({ orders }: OrderTableProps) {
   ];
 
   return (
-    <div className="overflow-x-auto rounded-[10px] border border-fc-border">
-      <Table columns={columns} data={orders} getRowKey={(order) => order.number} emptyMessage="No orders match these filters." />
+    <div className="overflow-hidden rounded-[10px] border border-fc-border">
+      <Table
+        columns={columns}
+        data={orders}
+        getRowKey={(order) => order.number}
+        emptyMessage="No orders match these filters."
+        minWidth="min-w-[880px]"
+      />
     </div>
   );
 }
