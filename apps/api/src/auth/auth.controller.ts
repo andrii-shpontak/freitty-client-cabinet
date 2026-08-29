@@ -32,6 +32,10 @@ import { AuthService } from './auth.service';
 
 const REFRESH_COOKIE_NAME = 'freitty_refresh_token';
 
+const AUTH_RESPONSE_DESCRIPTION = 'Access token, its lifetime in seconds, and the signed-in user.';
+
+const ApiUntrustedOrigin = () => ApiErrorResponse(403, 'Origin is not one of CORS_ORIGINS.');
+
 @ApiTags('Auth')
 @Controller('auth')
 @Public()
@@ -51,7 +55,7 @@ export class AuthController {
   @ApiZodResponse({
     status: 201,
     schema: 'AuthResponse',
-    description: 'Access token, its lifetime in seconds, and the signed-in user.',
+    description: AUTH_RESPONSE_DESCRIPTION,
   })
   @ApiValidationErrorResponse()
   @ApiErrorResponse(401, 'Google ID token failed verification or carried no sub/email.')
@@ -70,14 +74,14 @@ export class AuthController {
   @ApiOperation({
     summary: 'Sign in as an existing user by email, without Google',
     description:
-      'Non-production escape hatch behind `AUTH_DEV_LOGIN_ENABLED`; answers 404 when that flag ' +
-      'is off. Sets the httpOnly `freitty_refresh_token` cookie alongside the JSON access token.',
+      'Non-production escape hatch behind `AUTH_DEV_LOGIN_ENABLED`. Sets the httpOnly ' +
+      '`freitty_refresh_token` cookie alongside the JSON access token.',
   })
   @ApiZodBody('DevLoginInput')
   @ApiZodResponse({
     status: 201,
     schema: 'AuthResponse',
-    description: 'Access token, its lifetime in seconds, and the signed-in user.',
+    description: AUTH_RESPONSE_DESCRIPTION,
   })
   @ApiValidationErrorResponse()
   @ApiErrorResponse(401, 'No user exists with that email.')
@@ -99,8 +103,7 @@ export class AuthController {
     summary: 'Rotate the refresh cookie and issue a new access token',
     description:
       'Authenticates with the httpOnly `freitty_refresh_token` cookie rather than a Bearer ' +
-      'header, and replaces that cookie with a fresh one. A request whose `Origin` is not in ' +
-      '`CORS_ORIGINS` is rejected with 403.',
+      'header, and replaces that cookie with a fresh one.',
   })
   @ApiZodResponse({
     status: 201,
@@ -108,7 +111,7 @@ export class AuthController {
     description: 'A new access token; the rotated refresh cookie is set on the response.',
   })
   @ApiErrorResponse(401, 'Refresh cookie missing, unknown, revoked or expired.')
-  @ApiErrorResponse(403, 'Origin is not one of CORS_ORIGINS.')
+  @ApiUntrustedOrigin()
   async refresh(
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -123,12 +126,10 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Revoke the refresh token and clear its cookie',
-    description:
-      'Authenticates with the httpOnly `freitty_refresh_token` cookie. A request whose `Origin` ' +
-      'is not in `CORS_ORIGINS` is rejected with 403.',
+    description: 'Authenticates with the httpOnly `freitty_refresh_token` cookie.',
   })
   @ApiNoContentResponse({ description: 'Refresh token revoked and the cookie cleared.' })
-  @ApiErrorResponse(403, 'Origin is not one of CORS_ORIGINS.')
+  @ApiUntrustedOrigin()
   async logout(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply): Promise<void> {
     this.assertTrustedOrigin(request);
     const token = this.getRefreshCookie(request);

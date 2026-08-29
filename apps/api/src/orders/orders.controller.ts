@@ -11,14 +11,12 @@ import {
   Res,
 } from '@nestjs/common';
 import {
-  ApiBearerAuth,
   ApiOperation,
   ApiParam,
   ApiProduces,
   ApiResponse,
   ApiSecurity,
   ApiTags,
-  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import {
   type CommentDto,
@@ -51,8 +49,8 @@ import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import type { AuthenticatedUser } from '../common/guards/auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { schemaRef } from '../common/swagger/api-schemas';
 import {
+  ApiAuthenticated,
   ApiErrorResponse,
   ApiValidationErrorResponse,
   ApiZodBody,
@@ -68,12 +66,12 @@ const ORDER_NUMBER_PARAM = {
   example: 'FR001676',
 } as const;
 
+const ApiOrderNotFound = () => ApiErrorResponse(404, 'No order with that number.');
+const ApiQueryValidationError = () =>
+  ApiValidationErrorResponse('Query string failed schema validation.');
+
 @ApiTags('Orders')
-@ApiBearerAuth('bearer')
-@ApiUnauthorizedResponse({
-  description: 'Missing or expired access token.',
-  schema: schemaRef('ErrorResponse'),
-})
+@ApiAuthenticated()
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
@@ -86,7 +84,7 @@ export class OrdersController {
     schema: 'OrderListResponse',
     description: 'One page of orders plus the tab counts.',
   })
-  @ApiValidationErrorResponse('Query string failed schema validation.')
+  @ApiQueryValidationError()
   async list(
     @Query(new ZodValidationPipe(orderListQuerySchema)) query: OrderListQuery,
     @CurrentUser() user: AuthenticatedUser,
@@ -108,7 +106,7 @@ export class OrdersController {
     description: 'CSV attachment named orders-export-YYYY-MM-DD.csv.',
     content: { 'text/csv': { schema: { type: 'string' } } },
   })
-  @ApiValidationErrorResponse('Query string failed schema validation.')
+  @ApiQueryValidationError()
   async exportCsv(
     @Query(new ZodValidationPipe(orderListQuerySchema)) query: OrderListQuery,
     @CurrentUser() user: AuthenticatedUser,
@@ -136,7 +134,7 @@ export class OrdersController {
     schema: 'PipelineResponse',
     description: 'One column per order status.',
   })
-  @ApiValidationErrorResponse('Query string failed schema validation.')
+  @ApiQueryValidationError()
   async pipeline(
     @Query(new ZodValidationPipe(pipelineQuerySchema)) query: PipelineQuery,
     @CurrentUser() user: AuthenticatedUser,
@@ -174,7 +172,7 @@ export class OrdersController {
     schema: 'OrderDetailDto',
     description: 'The order with its sub-orders, operations, supplies and photos.',
   })
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async detail(@Param('number') number: string): Promise<OrderDetailDto> {
     return this.ordersService.getOrderDetail(number);
   }
@@ -188,7 +186,7 @@ export class OrdersController {
     isArray: true,
     description: 'Events, newest first.',
   })
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async timeline(@Param('number') number: string): Promise<OrderTimelineEntryDto[]> {
     return this.ordersService.getTimeline(number);
   }
@@ -202,7 +200,7 @@ export class OrdersController {
     isArray: true,
     description: 'Comments, oldest first.',
   })
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async comments(@Param('number') number: string): Promise<CommentDto[]> {
     return this.ordersService.getComments(number);
   }
@@ -216,7 +214,7 @@ export class OrdersController {
     description: 'PDF attachment named bol-{number}.pdf.',
     content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
   })
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async bolPdf(@Param('number') number: string, @Res() reply: FastifyReply): Promise<void> {
     const { filename, bytes } = await this.ordersService.buildBol(number);
     reply
@@ -244,17 +242,14 @@ export class OrdersController {
   }
 
   @Patch(':number')
-  @ApiOperation({
-    summary: 'Edit a draft order',
-    description: 'Only an order still in DRAFT is editable; any other status is rejected with 409.',
-  })
+  @ApiOperation({ summary: 'Edit a draft order' })
   @ApiParam(ORDER_NUMBER_PARAM)
   @ApiZodBody('UpdateOrderInput')
   @ApiZodResponse({ status: 200, schema: 'OrderDetailDto', description: 'The updated order.' })
   @ApiValidationErrorResponse(
     'Body failed schema validation, or hubCode / carrierId does not exist.',
   )
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   @ApiErrorResponse(409, 'The order has left DRAFT and can no longer be edited.')
   async update(
     @Param('number') number: string,
@@ -276,7 +271,7 @@ export class OrdersController {
     schema: 'OrderDetailDto',
     description: 'The submitted order under its new number.',
   })
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   @ApiErrorResponse(409, 'The order is not a draft.')
   async submit(
     @Param('number') number: string,
@@ -291,7 +286,7 @@ export class OrdersController {
   @ApiZodBody('CreateCommentInput')
   @ApiZodResponse({ status: 201, schema: 'CommentDto', description: 'The created comment.' })
   @ApiValidationErrorResponse()
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async addComment(
     @Param('number') number: string,
     @Body(new ZodValidationPipe(createCommentInputSchema)) body: CreateCommentInput,
@@ -310,7 +305,7 @@ export class OrdersController {
     description: 'The order with the new operation.',
   })
   @ApiValidationErrorResponse()
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async addOperation(
     @Param('number') number: string,
     @Body(new ZodValidationPipe(createOperationInputSchema)) body: CreateOperationInput,
@@ -336,7 +331,7 @@ export class OrdersController {
   })
   @ApiValidationErrorResponse()
   @ApiErrorResponse(403, 'Caller is not an admin.')
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async addSupply(
     @Param('number') number: string,
     @Body(new ZodValidationPipe(createSupplyInputSchema)) body: CreateSupplyInput,
@@ -364,7 +359,7 @@ export class OrdersController {
     'Body failed schema validation, or the transition is not legal for this order.',
   )
   @ApiErrorResponse(403, 'The caller role may only move an order from DRAFT to READY.')
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async changeStatus(
     @Param('number') number: string,
     @Body(new ZodValidationPipe(updateOrderStatusInputSchema)) body: UpdateOrderStatusInput,
@@ -382,7 +377,7 @@ export class OrdersController {
     schema: 'ShareLinkDto',
     description: 'Share URL, QR code and expiry.',
   })
-  @ApiErrorResponse(404, 'No order with that number.')
+  @ApiOrderNotFound()
   async share(@Param('number') number: string): Promise<ShareLinkDto> {
     return this.ordersService.createShareLink(number);
   }

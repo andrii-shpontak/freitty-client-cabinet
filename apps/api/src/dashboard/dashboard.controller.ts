@@ -1,11 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiQuery,
-  ApiTags,
-  ApiUnauthorizedResponse,
-} from '@nestjs/swagger';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import {
   type ActivityGranularity,
   ACTIVITY_GRANULARITIES,
@@ -16,26 +10,22 @@ import {
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../common/guards/auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { schemaRef } from '../common/swagger/api-schemas';
-import { ApiValidationErrorResponse, ApiZodResponse } from '../common/swagger/api-zod.decorators';
+import {
+  ApiAuthenticated,
+  ApiValidationErrorResponse,
+  ApiZodResponse,
+} from '../common/swagger/api-zod.decorators';
 import { DashboardService } from './dashboard.service';
 import { type PeriodDays, periodQuerySchema } from './period-query.schema';
 
 @ApiTags('Dashboard')
-@ApiBearerAuth('bearer')
-@ApiUnauthorizedResponse({
-  description: 'Missing or expired access token.',
-  schema: schemaRef('ErrorResponse'),
-})
+@ApiAuthenticated()
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get('summary')
-  @ApiOperation({
-    summary: 'Get headline dashboard figures for a rolling period',
-    description: "Every figure is scoped to the signed-in user's company.",
-  })
+  @ApiOperation({ summary: 'Get headline dashboard figures for a rolling period' })
   @ApiQuery({
     name: 'period',
     required: false,
@@ -56,10 +46,7 @@ export class DashboardController {
   }
 
   @Get('activity')
-  @ApiOperation({
-    summary: 'Get bucketed order and spend activity',
-    description: "Every bucket is scoped to the signed-in user's company.",
-  })
+  @ApiOperation({ summary: 'Get bucketed order and spend activity' })
   @ApiQuery({
     name: 'granularity',
     required: false,

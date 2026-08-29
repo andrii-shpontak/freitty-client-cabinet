@@ -1,8 +1,25 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiBody, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiQuery,
+  ApiResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import type { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 import { z, type ZodObject } from 'zod';
 import { arraySchemaRef, schemaRef, type ApiSchemaName } from './api-schemas';
+
+/** The bearer requirement and the 401 the global AuthGuard raises are one fact, declared together. */
+export function ApiAuthenticated() {
+  return applyDecorators(
+    ApiBearerAuth('bearer'),
+    ApiUnauthorizedResponse({
+      description: 'Missing or expired access token.',
+      schema: schemaRef('ErrorResponse'),
+    }),
+  );
+}
 
 export function ApiZodBody(name: ApiSchemaName): MethodDecorator {
   return ApiBody({ schema: schemaRef(name) });
