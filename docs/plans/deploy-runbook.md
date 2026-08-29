@@ -108,6 +108,7 @@ https://github.com/<ORG>/<REPO>/compare/main...feat/client-cabinet?expand=1
 | `GOOGLE_CLIENT_ID`       | порожньо                               | Google-клієнта для цього середовища немає                              | ні                  |
 | `AUTH_DEV_LOGIN_ENABLED` | `true`                                 | вводимо явно                                                           | ні (але див. нижче) |
 | `CORS_ORIGINS`           | тимчасово `https://example.com`        | справжній домен Vercel підставимо в §5                                 | ні                  |
+| `PUBLIC_WEB_ORIGIN`      | тимчасово `https://example.com`        | той самий домен Vercel, підставимо в §5; база для share-лінків          | ні                  |
 | `NODE_ENV`               | `production`                           | вводимо явно                                                           | ні                  |
 | `SEED_ON_BOOT`           | `true` **лише на перший деплой**       | вводимо явно, потім видаляємо (§3.4)                                   | ні                  |
 
@@ -207,7 +208,7 @@ Vite **вшиває** `VITE_*` у бандл як рядкові літерал�
 | --- | ------- | ------------------------------------------ | --------------- |
 | 1   | Railway | деплой API з тимчасовим `CORS_ORIGINS`     | домен API       |
 | 2   | Vercel  | деплой фронту з `VITE_API_URL` = домен API | домен фронту    |
-| 3   | Railway | `CORS_ORIGINS` = домен фронту → redeploy   | —               |
+| 3   | Railway | `CORS_ORIGINS` і `PUBLIC_WEB_ORIGIN` = домен фронту → redeploy | —          |
 
 Крок 3 детально:
 
@@ -224,14 +225,20 @@ CORS_ORIGINS=https://freitty-client-cabinet.vercel.app
   (`main.ts` робить `.trim()`), напр.:
   `https://freitty-client-cabinet.vercel.app,http://localhost:5173`.
 
-> **Порядок доменів у списку теж важить.** `CORS_ORIGINS` — це не лише whitelist:
-> `OrdersService.webOrigin()` бере **перший** елемент списку як базу для публічних
-> share-лінків (`POST /orders/:number/share` повертає `<origin>/share/<token>`).
-> Якщо першим поставити `http://localhost:5173`, згенеровані на проді лінки вестимуть
-> на localhost і в отримувача не відкриються.
-> **Домен Vercel має бути першим.** Перевірено: зі значенням
-> `https://freitty-demo.vercel.app,http://localhost:5173` share-лінк вийшов
-> `https://freitty-demo.vercel.app/share/...`.
+Разом із `CORS_ORIGINS` виставити **`PUBLIC_WEB_ORIGIN`** — тим самим доменом:
+
+```
+PUBLIC_WEB_ORIGIN=https://freitty-client-cabinet.vercel.app
+```
+
+> Це база для публічних share-лінків (`POST /orders/:number/share` повертає
+> `<origin>/share/<token>`). Раніше `webOrigin()` брав **перший** елемент
+> `CORS_ORIGINS`, тож порядок у whitelist тихо вирішував, куди вестимуть лінки на
+> проді: з `http://localhost:5173` на першому місці всі share-посилання вели на
+> localhost. Тепер порядок у `CORS_ORIGINS` ні на що не впливає — але якщо
+> `PUBLIC_WEB_ORIGIN` лишити порожнім, старий fallback на перший елемент
+> повертається (це навмисно: локально `pnpm dev` має працювати без зайвої змінної).
+> Слеш у кінці зайвий, але не шкодить — сервер його зрізає.
 
 Якщо потрібні ще й preview-деплої Vercel (домени виду `*-git-*.vercel.app`) — їх треба
 дописати явно: `CORS_ORIGINS` порівнюється за точним збігом, вайлдкарди не підтримуються.
@@ -334,7 +341,7 @@ curl -s -o /dev/null -D - -X OPTIONS $API/api/v1/orders \
 | Фронт стукає в `localhost:3001`                     | `VITE_API_URL` не був заданий **на момент збірки**     | §4, rebuild без кешу                                                        |
 | `404` при перезавантаженні вкладеного маршруту      | не спрацював SPA-rewrite                               | `apps/web/vercel.json`, `outputDirectory`                                   |
 | Дані зникли після рестарту                          | лишився `SEED_ON_BOOT=true`                            | §3.4                                                                        |
-| Share-лінк веде на `localhost:5173`                 | домен Vercel не **перший** у `CORS_ORIGINS`            | §5                                                                          |
+| Share-лінк веде на `localhost:5173`                 | не задано `PUBLIC_WEB_ORIGIN` (fallback на перший `CORS_ORIGINS`) | §5                                               |
 | `401` одразу після логіну                           | різні `JWT_SECRET` між деплоями                        | Variables; після зміни секрету старі токени невалідні — перелогінитись      |
 
 Логи: Railway → сервіс → **Deploy Logs** (збірка) і **Logs** (рантайм);

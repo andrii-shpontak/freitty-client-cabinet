@@ -207,6 +207,8 @@ POST /orders            body CreateOrderInput -> OrderDetailDto (201)
 PATCH /orders/:number   body UpdateOrderInput -> OrderDetailDto   (DRAFT only)
 POST /orders/:number/submit -> OrderDetailDto  (DRAFT -> READY)
 GET  /orders/export.csv?<same filters>  -> text/csv
+GET  /orders/pipeline?tab=&hub=&dateRange=&status=&q=   (same filters, no page/limit)
+     -> { columns: [{status, label, total, orders: OrderListItemDto[]}] }  // 7 columns
 GET  /hubs -> [{code,name,province,city}]
 GET  /carriers -> [{id,name,phone}]
 GET  /health -> {status:"ok", db:"up"}
@@ -289,6 +291,7 @@ REFRESH_TTL_DAYS=30
 GOOGLE_CLIENT_ID=
 AUTH_DEV_LOGIN_ENABLED=true
 CORS_ORIGINS=http://localhost:5173
+PUBLIC_WEB_ORIGIN=
 
 # apps/web/.env
 VITE_API_URL=http://localhost:3001/api/v1

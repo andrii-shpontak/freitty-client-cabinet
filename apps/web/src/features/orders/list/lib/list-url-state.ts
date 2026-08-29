@@ -7,6 +7,7 @@ import {
   type HubFilter,
   type OrderListQuery,
   type OrderTab,
+  type PipelineQuery,
   type StatusFilter,
 } from '@freitty/contracts';
 
@@ -19,6 +20,8 @@ export interface OrderListFilters {
   hub: HubFilter;
   dateRange: DateRangeFilter;
   status: StatusFilter;
+  /** Topbar search term. Absent rather than empty so it never reaches the API as `q=`. */
+  q?: string;
   page: number;
   limit: number;
   view: OrderListView;
@@ -48,6 +51,11 @@ function readPositiveInt(raw: string | null, fallback: number): number {
   return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
+function readSearchTerm(raw: string | null): string | undefined {
+  const trimmed = raw?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 function readView(raw: string | null): OrderListView {
   return ORDER_LIST_VIEWS.includes(raw as OrderListView) ? (raw as OrderListView) : DEFAULT_FILTERS.view;
 }
@@ -58,32 +66,46 @@ export function readOrderListFilters(searchParams: URLSearchParams): OrderListFi
     hub: readEnum(hubFilterSchema, searchParams.get('hub'), DEFAULT_FILTERS.hub),
     dateRange: readEnum(dateRangeFilterSchema, searchParams.get('dateRange'), DEFAULT_FILTERS.dateRange),
     status: readEnum(statusFilterSchema, searchParams.get('status'), DEFAULT_FILTERS.status),
+    q: readSearchTerm(searchParams.get('q')),
     page: readPositiveInt(searchParams.get('page'), DEFAULT_FILTERS.page),
     limit: readPositiveInt(searchParams.get('limit'), DEFAULT_FILTERS.limit),
     view: readView(searchParams.get('view')),
   };
 }
 
-export function toOrderListQuery(filters: OrderListFilters): OrderListQuery {
+export function toPipelineQuery(filters: OrderListFilters): PipelineQuery {
   return {
     tab: filters.tab,
     hub: filters.hub,
     dateRange: filters.dateRange,
     status: filters.status,
-    page: filters.page,
-    limit: filters.limit,
+    q: filters.q,
   };
 }
 
-export function toQueryString(query: OrderListQuery): string {
-  return new URLSearchParams({
+export function toOrderListQuery(filters: OrderListFilters): OrderListQuery {
+  return { ...toPipelineQuery(filters), page: filters.page, limit: filters.limit };
+}
+
+/** The filter half of the query string, shared by the list, the CSV export and the board. */
+export function toPipelineQueryString(query: PipelineQuery): string {
+  const params = new URLSearchParams({
     tab: query.tab,
     hub: query.hub,
     dateRange: query.dateRange,
     status: query.status,
-    page: String(query.page),
-    limit: String(query.limit),
-  }).toString();
+  });
+  if (query.q) {
+    params.set('q', query.q);
+  }
+  return params.toString();
+}
+
+export function toQueryString(query: OrderListQuery): string {
+  const params = new URLSearchParams(toPipelineQueryString(query));
+  params.set('page', String(query.page));
+  params.set('limit', String(query.limit));
+  return params.toString();
 }
 
 /** Serialises the full filter set (including `view`, which is UI-only and never sent to the API). */

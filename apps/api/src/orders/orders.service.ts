@@ -19,6 +19,7 @@ import {
   type OrderListItemDto,
   type OrderListQuery,
   type OrderTimelineEntryDto,
+  type PipelineQuery,
   type PipelineResponse,
   type ShareLinkDto,
   type SharedOrderDto,
@@ -476,10 +477,17 @@ export class OrdersService {
     return this.getOrderDetail(resultingNumber);
   }
 
-  async getPipeline(user: AuthenticatedUser): Promise<PipelineResponse> {
+  /**
+   * Same filter predicate as the list, plus the column's own status. The two are nested
+   * under AND rather than merged: a `status` filter of NEW/IN_PROGRESS already writes a
+   * `status` key, and a flat spread would silently drop one of them.
+   */
+  async getPipeline(query: PipelineQuery, user: AuthenticatedUser): Promise<PipelineResponse> {
+    const filtered = buildListWhere(buildCommonWhere(query, user.companyId), query.tab);
+
     const columns = await Promise.all(
       PIPELINE_COLUMNS.map(async (status) => {
-        const where = { companyId: user.companyId, status };
+        const where: Prisma.OrderWhereInput = { AND: [filtered, { status }] };
         const [rows, total] = await Promise.all([
           this.prisma.order.findMany({
             where,
@@ -536,8 +544,14 @@ export class OrdersService {
     return this.configService.get('JWT_SECRET', { infer: true });
   }
 
-  /** Share URLs point at the browser app, whose origin is the first configured CORS origin. */
+  /**
+   * Share URLs point at the browser app: PUBLIC_WEB_ORIGIN when set, otherwise the first
+   * CORS origin, which is the right answer for local dev and nothing else.
+   */
   private webOrigin(): string {
+    const explicit = this.configService.get('PUBLIC_WEB_ORIGIN', { infer: true }).trim();
+    if (explicit) return explicit.replace(/\/$/, '');
+
     const origins = this.configService.get('CORS_ORIGINS', { infer: true }).split(',');
     return (origins[0] ?? '').trim().replace(/\/$/, '');
   }

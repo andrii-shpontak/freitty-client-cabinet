@@ -1,7 +1,7 @@
 // The 7 named orders from spec §4, with their exact numbers, statuses, sub-orders,
 // and the full FR001383 detail fixture (operations + supplies).
 import type { Prisma } from '@prisma/client';
-import { anchorOffset } from './constants';
+import { anchorOffset, todayAt } from './constants';
 import type { ReferenceData } from './reference-data';
 
 export async function seedNamedOrders(tx: Prisma.TransactionClient, ref: ReferenceData) {
@@ -343,7 +343,7 @@ export async function seedNamedOrders(tx: Prisma.TransactionClient, ref: Referen
       refN: 'REF-1012',
       customerName: 'R-way Transport',
       hubId: hubs.MARKHAM.id,
-      scheduledAt: anchorOffset(0, 8),
+      scheduledAt: todayAt(8),
       declaredQty: 10,
       actualQty: 12,
       unitType: 'STANDARD',
@@ -367,7 +367,7 @@ export async function seedNamedOrders(tx: Prisma.TransactionClient, ref: Referen
             trailer: 'TRL-8830',
             qty: 12,
             unitType: 'STANDARD',
-            appliedAt: anchorOffset(0, 8, 55),
+            appliedAt: todayAt(8, 55),
             billable: true,
             commentCount: 0,
             photoCount: 4,
@@ -377,7 +377,7 @@ export async function seedNamedOrders(tx: Prisma.TransactionClient, ref: Referen
             kind: 'DISPOSAL',
             qty: 1,
             unitType: 'STANDARD',
-            appliedAt: anchorOffset(0, 9, 10),
+            appliedAt: todayAt(9, 10),
             billable: false,
             commentCount: 1,
             photoCount: 2,
@@ -387,7 +387,7 @@ export async function seedNamedOrders(tx: Prisma.TransactionClient, ref: Referen
             kind: 'RESTACK',
             qty: 11,
             unitType: 'STANDARD',
-            appliedAt: anchorOffset(0, 9, 25),
+            appliedAt: todayAt(9, 25),
             billable: false,
             commentCount: 0,
             photoCount: 1,
@@ -398,7 +398,7 @@ export async function seedNamedOrders(tx: Prisma.TransactionClient, ref: Referen
             trailer: 'TRL-8830',
             qty: 11,
             unitType: 'STANDARD',
-            appliedAt: anchorOffset(0, 10, 40),
+            appliedAt: todayAt(10, 40),
             billable: true,
             commentCount: 0,
             photoCount: 0,

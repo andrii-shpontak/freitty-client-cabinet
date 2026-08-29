@@ -70,7 +70,7 @@ Google-only.
 pnpm lint
 pnpm typecheck
 pnpm build
-pnpm test        # 103 unit tests — contracts 8, api 68, web 27
+pnpm test        # 116 unit tests — contracts 8, api 73, web 35
 ```
 
 Pass no worker flags: every package's own `test` script already runs vitest with
@@ -86,7 +86,7 @@ status-transition state machine, the role checks, and share-token forgery.
 
 ```bash
 pnpm dev         # in one terminal — API :3001, web :5173, seeded database
-pnpm e2e         # in another — 19 Playwright specs against the running stack
+pnpm e2e         # in another — 21 Playwright specs against the running stack
 ```
 
 The suite drives a real Chromium over every screen and writes screenshots to
@@ -105,9 +105,9 @@ screen scrolls horizontally.
   Railway domain and that origin whitelisted in the API's `CORS_ORIGINS`.
 
 `VITE_API_URL` is inlined at build time, so changing it requires a **rebuild**, not a
-restart. Note also that share links are built from the **first** entry in
-`CORS_ORIGINS`, so the public web origin must be listed first — otherwise every
-generated share link points at whatever is.
+restart. Set `PUBLIC_WEB_ORIGIN` to the same public web origin: it is the base of every
+generated share link. Left empty it falls back to the first `CORS_ORIGINS` entry, which
+is right for local dev and wrong for anything else.
 
 Step-by-step: **`docs/plans/deploy-runbook.md`**.
 
@@ -116,5 +116,6 @@ Step-by-step: **`docs/plans/deploy-runbook.md`**.
 - `docs/plans/top-level-plan.md` — scope, decisions and their rationale.
 - `docs/plans/domain-and-api-spec.md` — the authoritative domain model and API contract.
 - `docs/plans/status.md` — what is done, what was found and fixed, what is left.
+- `docs/plans/second-pass-report.md` — one-page status table for the second pass.
 - `docs/plans/deploy-runbook.md` — the exact deployment procedure.
 - `docs/presentation.md` — the demo walkthrough.

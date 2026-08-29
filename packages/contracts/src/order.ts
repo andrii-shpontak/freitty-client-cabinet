@@ -281,6 +281,20 @@ export const PIPELINE_COLUMNS = [
   'CLOSED',
 ] as const;
 
+/**
+ * The board reuses the list's filter set so a hub/date/status/search choice narrows
+ * both views identically. `page`/`limit` are omitted on purpose: the board pages per
+ * column, not per response.
+ */
+export const pipelineQuerySchema = orderListQuerySchema.pick({
+  tab: true,
+  hub: true,
+  dateRange: true,
+  status: true,
+  q: true,
+});
+export type PipelineQuery = z.infer<typeof pipelineQuerySchema>;
+
 export const pipelineColumnDtoSchema = z.object({
   status: orderStatusSchema,
   label: z.string(),

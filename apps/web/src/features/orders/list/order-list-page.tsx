@@ -24,7 +24,14 @@ import { OrderPipeline } from './components/order-pipeline';
 import { OrderTable } from './components/order-table';
 import { ViewSwitcher } from './components/view-switcher';
 import { exportOrdersCsv } from './lib/export-orders-csv';
-import { filtersToSearchParams, readOrderListFilters, toOrderListQuery, toQueryString, type OrderListFilters } from './lib/list-url-state';
+import {
+  filtersToSearchParams,
+  readOrderListFilters,
+  toOrderListQuery,
+  toPipelineQuery,
+  toQueryString,
+  type OrderListFilters,
+} from './lib/list-url-state';
 
 const DATE_RANGE_OPTIONS: { value: DateRangeFilter; label: string }[] = [
   { value: 'ALL_TIME', label: 'All time' },
@@ -156,6 +163,14 @@ export function OrderListPage() {
           ))}
         </FilterGroup>
 
+        {filters.q && (
+          <FilterGroup label="Search">
+            <Chip active onClick={() => applyFilterChange({ q: undefined })} title="Clear search">
+              “{filters.q}” ✕
+            </Chip>
+          </FilterGroup>
+        )}
+
         <div className="ml-auto">
           <ViewSwitcher view={filters.view} onChange={(view) => applyFilterChange({ view })} />
         </div>
@@ -163,13 +178,14 @@ export function OrderListPage() {
 
       {isPipeline && (
         <div className="mb-4 rounded-md border border-[#DDD6FE] border-l-[3px] border-l-[#5B21B6] bg-[#F5F3FF] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[#4C1D95]">
-          <strong>⎔ Pipeline</strong> — drag a card one column to the right to advance it. The board shows every
-          order in the pipeline, so the tab, hub, date and status filters above do not narrow it.
+          <strong>⎔ Pipeline</strong> — drag a card one column to the right to advance it, or use the ↦ button on
+          the card to do the same from the keyboard. The tab, hub, date, status and search filters above narrow the
+          board exactly as they narrow the list; each column shows its first cards and its full filtered count.
         </div>
       )}
 
       {isPipeline ? (
-        <OrderPipeline />
+        <OrderPipeline query={toPipelineQuery(filters)} />
       ) : ordersQuery.isLoading ? (
         <div className="flex justify-center py-16">
           <Spinner size="lg" />
@@ -183,7 +199,11 @@ export function OrderListPage() {
         <EmptyState
           icon="📦"
           title="No orders match these filters"
-          description="Try widening the tab, hub, date range or status filter."
+          description={
+            filters.q
+              ? `Nothing matches “${filters.q}”. Clear the search or widen the tab, hub, date range or status filter.`
+              : 'Try widening the tab, hub, date range or status filter.'
+          }
         />
       ) : filters.view === 'table' ? (
         <OrderTable orders={items} />

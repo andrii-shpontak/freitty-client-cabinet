@@ -30,10 +30,18 @@ RUN pnpm --filter @freitty/contracts build \
  && pnpm --filter @freitty/api exec prisma generate \
  && pnpm --filter @freitty/api build
 
+# `pnpm deploy` writes a self-contained tree: @freitty/api, its production
+# dependencies and the built @freitty/contracts, with nothing the web and e2e
+# workspaces dragged into the shared pnpm store. Prisma Client is regenerated
+# inside that tree because `prisma generate` writes into whichever copy of
+# @prisma/client the resolver finds, and /out has its own.
+RUN pnpm --filter @freitty/api deploy --prod --legacy /out \
+ && cd /out \
+ && pnpm exec prisma generate
+
 FROM base AS runtime
 ENV NODE_ENV=production
-COPY --from=build /app /app
-WORKDIR /app/apps/api
+COPY --from=build /out /app
 EXPOSE 3001
 # The seed truncates every table before reinserting, so it must never run unattended on
 # a populated database: it is opt-in per deploy via SEED_ON_BOOT, never automatic.

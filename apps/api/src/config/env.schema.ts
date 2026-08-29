@@ -12,6 +12,10 @@ export const envSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  // Base of every share link. Kept separate from CORS_ORIGINS because that list is a
+  // whitelist with no meaningful order: reading a URL out of its first entry silently
+  // pointed production share links at whatever happened to be listed first.
+  PUBLIC_WEB_ORIGIN: z.string().default(''),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
 

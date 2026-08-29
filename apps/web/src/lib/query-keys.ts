@@ -1,4 +1,4 @@
-import type { ActivityGranularity, OrderListQuery } from '@freitty/contracts';
+import type { ActivityGranularity, OrderListQuery, PipelineQuery } from '@freitty/contracts';
 
 /** Typed TanStack Query key factory — keep every feature's query keys colliding on purpose, not by accident. */
 export const queryKeys = {
@@ -10,6 +10,8 @@ export const queryKeys = {
   orders: {
     all: ['orders'] as const,
     list: (query: Partial<OrderListQuery>) => ['orders', 'list', query] as const,
+    // Nested under `orders` so every existing order invalidation also refreshes the board.
+    pipeline: (query: PipelineQuery) => ['orders', 'pipeline', query] as const,
     detail: (number: string) => ['orders', 'detail', number] as const,
     timeline: (number: string) => ['orders', 'timeline', number] as const,
   },

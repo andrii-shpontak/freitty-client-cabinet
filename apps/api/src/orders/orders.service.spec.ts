@@ -1,6 +1,13 @@
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { createSupplyInputSchema, sharedOrderDtoSchema } from '@freitty/contracts';
+import {
+  createSupplyInputSchema,
+  sharedOrderDtoSchema,
+  type OrderStatus,
+  type PipelineColumnDto,
+  type PipelineQuery,
+  type PipelineResponse,
+} from '@freitty/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Env } from '../config/env.schema';
 import type { AuthenticatedUser } from '../common/guards/auth.guard';
@@ -14,7 +21,7 @@ import { OrdersService } from './orders.service';
 // test Company/Hub/Carrier/User set (ORDTEST_ prefix) so results never depend on seed row
 // ordering or on the seed run having completed, and everything is torn down in afterAll.
 describe('OrdersService (integration)', () => {
-  const configService = new ConfigService<Env, true>({
+  const env = {
     DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql://freitty:freitty@localhost:5435/freitty?schema=public',
     PORT: 3001,
     JWT_SECRET: 'test-secret',
@@ -23,8 +30,10 @@ describe('OrdersService (integration)', () => {
     GOOGLE_CLIENT_ID: '',
     AUTH_DEV_LOGIN_ENABLED: true,
     CORS_ORIGINS: 'http://localhost:5173',
+    PUBLIC_WEB_ORIGIN: '',
     NODE_ENV: 'test',
-  } as Env);
+  } satisfies Env;
+  const configService = new ConfigService<Env, true>(env);
   const prisma = new PrismaService(configService);
   const ordersService = new OrdersService(prisma, new JwtService({ secret: 'test-secret' }), configService);
 
@@ -581,8 +590,21 @@ describe('OrdersService (integration)', () => {
   });
 
   describe('pipeline', () => {
+    function pipelineQuery(overrides: Partial<PipelineQuery> = {}): PipelineQuery {
+      return { tab: 'all', hub: 'ALL', dateRange: 'ALL_TIME', status: 'ANY', ...overrides };
+    }
+
+    function column(pipeline: PipelineResponse, status: OrderStatus): PipelineColumnDto {
+      const found = pipeline.columns.find((candidate) => candidate.status === status);
+      if (!found) throw new Error(`No ${status} column on the board`);
+      return found;
+    }
+
+    const numbersIn = (pipeline: PipelineResponse, status: OrderStatus) =>
+      column(pipeline, status).orders.map((order) => order.number);
+
     it('returns the seven board columns in order with true totals', async () => {
-      const pipeline = await ordersService.getPipeline(user);
+      const pipeline = await ordersService.getPipeline(pipelineQuery(), user);
       expect(pipeline.columns.map((column) => column.status)).toEqual([
         'DRAFT',
         'READY',
@@ -608,6 +630,43 @@ describe('OrdersService (integration)', () => {
         expect(column.orders.length).toBeLessThanOrEqual(column.total);
         expect(column.orders.every((order) => order.status === column.status)).toBe(true);
       }
+    });
+
+    it('narrows both the cards and the column totals by the list date range', async () => {
+      const allTime = await ordersService.getPipeline(pipelineQuery(), user);
+      const recent = await ordersService.getPipeline(pipelineQuery({ dateRange: 'LAST_30_DAYS' }), user);
+
+      // o3 is scheduled 40 days ago, o5 two days ago: only o3 falls out of the window.
+      expect(column(allTime, 'CLOSED').total).toBe(2);
+      expect(numbersIn(allTime, 'CLOSED').sort()).toEqual(['TESTORD-003', 'TESTORD-005']);
+      expect(column(recent, 'CLOSED').total).toBe(1);
+      expect(numbersIn(recent, 'CLOSED')).toEqual(['TESTORD-005']);
+    });
+
+    it('restricts the board to the active tab bucket', async () => {
+      const board = await ordersService.getPipeline(pipelineQuery({ tab: 'crossDock' }), user);
+
+      // o6 is cross-dock too but carries MISSING_PHOTO, so it belongs to "alerts", not here.
+      expect(numbersIn(board, 'READY')).toEqual(['TESTORD-001']);
+      expect(numbersIn(board, 'IN_PROGRESS')).toEqual(['TESTORD-002']);
+      expect(numbersIn(board, 'CLOSED')).toEqual(['TESTORD-003']);
+      expect(numbersIn(board, 'DRAFT')).toEqual([]);
+    });
+
+    it('applies the topbar search, sub-order Ref N included', async () => {
+      const board = await ordersService.getPipeline(pipelineQuery({ q: 'TESTSUB-201' }), user);
+
+      expect(board.columns.flatMap((entry) => entry.orders).map((order) => order.number)).toEqual(['TESTORD-004']);
+      expect(column(board, 'IN_PROGRESS').total).toBe(1);
+      expect(board.columns.reduce((sum, entry) => sum + entry.total, 0)).toBe(1);
+    });
+
+    it('empties a column the status filter contradicts instead of letting one status win', async () => {
+      const board = await ordersService.getPipeline(pipelineQuery({ status: 'NEW' }), user);
+
+      expect(numbersIn(board, 'READY')).toEqual(['TESTORD-001']);
+      expect(column(board, 'IN_PROGRESS')).toMatchObject({ total: 0, orders: [] });
+      expect(column(board, 'CLOSED')).toMatchObject({ total: 0, orders: [] });
     });
   });
 
@@ -643,7 +702,25 @@ describe('OrdersService (integration)', () => {
       await prisma.order.delete({ where: { id: orderId } });
     });
 
+    it('builds share links on PUBLIC_WEB_ORIGIN when it is set, trailing slash and all', async () => {
+      const pinned = new OrdersService(
+        prisma,
+        new JwtService({ secret: 'test-secret' }),
+        new ConfigService<Env, true>({
+          ...env,
+          CORS_ORIGINS: 'https://api-admin.example.com,https://cabinet.example.com',
+          PUBLIC_WEB_ORIGIN: 'https://cabinet.example.com/',
+        }),
+      );
+
+      const link = await pinned.createShareLink(orderNumber);
+
+      // Not https://api-admin.example.com — the whitelist order must not decide this.
+      expect(link.url.startsWith('https://cabinet.example.com/share/')).toBe(true);
+    });
+
     it('mints an expiring link whose URL uses the web origin and carries an SVG QR code', async () => {
+      // PUBLIC_WEB_ORIGIN is empty on this fixture, so this also covers the CORS fallback.
       const link = await ordersService.createShareLink(orderNumber);
       expect(link.url.startsWith('http://localhost:5173/share/')).toBe(true);
       expect(link.qrSvg.trimStart().startsWith('<?xml') || link.qrSvg.trimStart().startsWith('<svg')).toBe(true);

@@ -168,6 +168,17 @@ export async function assertSeedInvariants(tx: Prisma.TransactionClient) {
   assertEqual('dashboard Need Attention: awaiting action', awaitingAction, 2);
   assertEqual('dashboard Need Attention: alerts', activeMissingPhoto, 1);
 
+  // Nothing may be dated after the instant the seed ran. A future row is invisible to
+  // every upper-bounded window — the ten week buckets, "Completed (30d)", the "this week"
+  // check below — so it does not fail loudly, it just makes a number quietly wrong.
+  // See TODAY_SHIFT_MS in constants.ts for the fixture that broke this way.
+  const futureOrders = await tx.order.count({ where: { scheduledAt: { gt: SEED_NOW } } });
+  const futureOperations = await tx.operation.count({ where: { appliedAt: { gt: SEED_NOW } } });
+  const futurePayments = await tx.payment.count({ where: { paidAt: { gt: SEED_NOW } } });
+  assertEqual('orders scheduled in the future', futureOrders, 0);
+  assertEqual('operations applied in the future', futureOperations, 0);
+  assertEqual('payments made in the future', futurePayments, 0);
+
   // "▲2 this week": exactly FR001383 (today) + FR001681 stay within the
   // trailing 7 days among *active* orders — every other active order is
   // pushed to -10 days or older (see named-orders.ts / generated-orders.ts).

@@ -13,6 +13,8 @@ import {
   type OrderListQuery,
   type OrderTimelineEntryDto,
   orderListQuerySchema,
+  type PipelineQuery,
+  pipelineQuerySchema,
   type PipelineResponse,
   type ShareLinkDto,
   type SharedOrderDto,
@@ -60,8 +62,11 @@ export class OrdersController {
 
   // Also before ':number', for the same reason.
   @Get('pipeline')
-  async pipeline(@CurrentUser() user: AuthenticatedUser): Promise<PipelineResponse> {
-    return this.ordersService.getPipeline(user);
+  async pipeline(
+    @Query(new ZodValidationPipe(pipelineQuerySchema)) query: PipelineQuery,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PipelineResponse> {
+    return this.ordersService.getPipeline(query, user);
   }
 
   @Get('shared/:token')

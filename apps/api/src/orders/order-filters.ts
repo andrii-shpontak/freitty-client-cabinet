@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import type { OrderListQuery, OrderTab, TabCounts } from '@freitty/contracts';
+import type { OrderListQuery, OrderTab, PipelineQuery, TabCounts } from '@freitty/contracts';
 import type { PrismaService } from '../prisma/prisma.service';
 
 const IN_FLIGHT_STATUSES = ['IN_PROGRESS', 'CONSOLIDATED', 'IN_TRANSIT', 'DECONSOLIDATED'] as const;
@@ -58,8 +58,11 @@ function searchWhere(q: string | undefined): Prisma.OrderWhereInput | undefined 
   };
 }
 
-/** Filters shared by every tab bucket: hub, dateRange, status, q, company scope — never the tab itself. */
-export function buildCommonWhere(query: OrderListQuery, companyId: string, now = new Date()): Prisma.OrderWhereInput {
+/**
+ * Filters shared by every tab bucket: hub, dateRange, status, q, company scope — never the tab itself.
+ * Typed on `PipelineQuery` because the kanban board applies the same predicate without page/limit.
+ */
+export function buildCommonWhere(query: PipelineQuery, companyId: string, now = new Date()): Prisma.OrderWhereInput {
   const parts = [hubWhere(query.hub), dateRangeWhere(query.dateRange, now), statusWhere(query.status), searchWhere(query.q)].filter(
     (part): part is Prisma.OrderWhereInput => part !== undefined,
   );

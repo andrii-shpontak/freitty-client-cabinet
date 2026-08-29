@@ -147,7 +147,7 @@ The first pass shipped a row of dead icons. They are real now:
 | `+ Supply` | Admin-only; dollars in the form, integer cents on the wire |
 | `📷 Share QR` | Mints a signed 7-day token, renders a server-generated SVG QR |
 | `📥 BOL PDF` | A real PDF via `pdf-lib`, fetched as a blob so the bearer token still applies |
-| `⎔ Pipeline` | Seven columns, drag-and-drop limited by both the flow and the role |
+| `⎔ Pipeline` | Seven columns, drag-and-drop limited by both the flow and the role, narrowed by the same filters as the list, with a keyboard-operable twin of every drag |
 | Topbar search | A working input, not a decorative `<span>` |
 | Settings | Profile, company, hubs, live API status, sign out |
 
@@ -175,7 +175,7 @@ Order-number generation is worth a mention: it takes a Postgres advisory lock in
 same transaction as the insert, so two simultaneous creates cannot claim the same
 `FR00XXXX`. It is tested with five concurrent creates.
 
-103 unit tests in total. But the more interesting number is **19 end-to-end specs**, because
+116 unit tests in total. But the more interesting number is **21 end-to-end specs**, because
 of what they caught.
 
 The honest confession from the first pass was that the UI had **never been opened in a
@@ -199,6 +199,15 @@ And the API's own curl pass found a fourth: Fastify caps route params at 100 cha
 `GET /orders/shared/<jwt>` returned **414** and the share feature could not have worked at
 all in production.
 
+A later pass found a fifth, and it is the one worth dwelling on: **the topbar search did
+nothing.** The box wrote `q` into the URL, the backend had matched on `q` since day one —
+and the layer between them never carried it. Worse, the chip handler rebuilt the URL from a
+whitelist of keys that did not include `q`, so clicking any filter silently erased the
+search. It had an end-to-end test, and the test passed: it asserted the searched order was
+visible, and that order happens to sit on the first page of the unfiltered list. The spec
+now asserts the list actually narrows — `Showing 6 of 27` to `Showing 1 of 1` — which is the
+assertion that would have failed from the start.
+
 ## 10. Deployment
 
 The Dockerfile existed but had **never been built**, and did not build. Four separate
@@ -213,21 +222,42 @@ dev-login, RBAC, the pipeline, the BOL PDF and the public share endpoint all exe
 the container. The CI workflow — which had also never run, and would have failed on that same
 `ENOENT` — is fixed and gained a job that builds the image on every push.
 
+A fifth defect surfaced the moment the image was measured rather than merely built: the
+runtime stage did `COPY --from=build /app /app`, shipping the whole monorepo. In a pnpm
+workspace every package's dependencies live in one shared store, so copying selected folders
+does not help — the fix is `pnpm deploy --prod`, which materialises a self-contained tree for
+one workspace member, with Prisma Client regenerated inside it. **1.31 GB → 871 MB.** What
+remains is mostly the Prisma CLI's own baggage (Studio, `effect`, `pglite`: ~100 MB), kept
+because the container runs `prisma migrate deploy` on every boot.
+
 One deliberate change: the container no longer seeds on every boot. `seed.ts` opens with
 `deleteMany()` across every table, so auto-seeding "when the database looks empty" makes a
 destructive action conditional on a read that can be wrong. It is now an explicit
 `SEED_ON_BOOT` flag, set for the first deploy and removed after.
 
+Running the image also exposed a defect in the seed that had nothing to do with Docker:
+`prisma db seed` fails if you run it before 10:41 UTC. The order the mockup calls "today" had
+its schedule and four operations written as wall-clock times, 08:00 to 10:40 — seed at
+breakfast and they are in the *future*, where every upper-bounded window drops them and the
+seed's own invariant fails. The whole chain is now shifted by a single delta so the intervals
+between operations survive, and a new invariant refuses any row dated after the seed ran.
+
 **What is honestly not done:** the deploy itself. There is no git remote on this repo and no
 Railway or Vercel credentials in this environment. `docs/plans/deploy-runbook.md` is the
 step-by-step procedure, including the ordering trap that the Vercel domain is not known until
-after the first web deploy but must be in the API's `CORS_ORIGINS`.
+after the first web deploy but must be in the API's `CORS_ORIGINS` and `PUBLIC_WEB_ORIGIN`.
 
 ## 11. What I would do next
 
+The previous three items on this list — pipeline filters, a keyboard path for advancing a
+card, and pruning the Docker runtime stage — are done and described above. What is left:
+
 - Real file upload for order photos; today they are seeded SVG tiles.
-- Let `GET /orders/pipeline` accept the list filters, so the board narrows like the other
-  two views instead of always showing the whole pipeline.
-- A keyboard path for advancing a card, so the kanban is not pointer-only.
-- Prune the Docker runtime stage; it currently ships dev dependencies because
-  `prisma db seed` needs `tsx` and the Prisma CLI.
+- Bring `prisma/**` under `typecheck` and `lint`. It is outside both today
+  (`include: ["src/**/*.ts"]`, `eslint src`), so ~1000 lines of seed code carrying every
+  hard invariant get no static checking at all — `tsx` strips types, it does not check them.
+  A trial run reports 49 errors, nearly all `noUncheckedIndexedAccess` on array indexing in
+  the generators.
+- Reconcile the two week models. The seed asserts "+20% vs previous month" over a rolling
+  28-day window; the dashboard computes the same figure over a day-aligned one, so the card
+  can read +15%. Neither is wrong on its own terms, but only one of them should exist.

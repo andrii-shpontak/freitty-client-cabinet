@@ -5,16 +5,32 @@ import { signIn, watchForErrors, expectClean, shot, ADMIN_EMAIL, DISPATCHER_EMAI
 // specs prove a person can actually reach them in a browser.
 
 test.describe('polish features in the browser', () => {
-  test('topbar search navigates to a filtered order list', async ({ page }) => {
+  test('topbar search narrows the order list and survives a filter change', async ({ page }) => {
     const errors = watchForErrors(page);
     await signIn(page);
+    await page.goto('/orders');
+    // Not an absolute total: the new-order wizard spec adds a row on every suite run.
+    await expect(page.getByText(/Showing 6 of \d+/)).toBeVisible({ timeout: 15_000 });
+
     const search = page.getByRole('search').getByRole('searchbox');
     await search.fill('FR001383');
     await search.press('Enter');
     await page.waitForURL(/\/orders\?.*q=FR001383/);
+
+    // The point of the search is the narrowing, not the term being visible somewhere:
+    // an unfiltered first page happens to contain FR001383 too.
+    await expect(page.getByText(/Showing 1 of 1/)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('FR001383').first()).toBeVisible();
     // The box must re-seed from the URL, not reset on navigation.
     await expect(search).toHaveValue('FR001383');
+
+    // Changing an unrelated filter must not silently drop the active search. `limit=6`
+    // only appears once the chip has re-serialised the whole filter set into the URL.
+    await page.getByRole('button', { name: 'All time' }).click();
+    await page.waitForURL(/limit=6/);
+    expect(page.url()).toContain('q=FR001383');
+    await expect(page.getByText(/Showing 1 of 1/)).toBeVisible({ timeout: 15_000 });
+
     await shot(page, '10-topbar-search');
     expectClean(errors);
   });
@@ -34,6 +50,44 @@ test.describe('polish features in the browser', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, 'pipeline must not widen the page').toBeLessThanOrEqual(1);
+    expectClean(errors);
+  });
+
+  test('the pipeline board is narrowed by the same filters as the list', async ({ page }) => {
+    const errors = watchForErrors(page);
+    await signIn(page);
+
+    await page.goto('/orders?view=pipeline');
+    const board = page.locator('[aria-label="Order pipeline"]');
+    await expect(board.locator('li').first()).toBeVisible({ timeout: 15_000 });
+    expect(await board.locator('li').count()).toBeGreaterThan(1);
+
+    await page.goto('/orders?view=pipeline&q=FR001383');
+    await expect(board.getByText('FR001383')).toBeVisible({ timeout: 15_000 });
+    // The whole seven-column board, not just one column, must obey the search.
+    await expect(board.locator('li')).toHaveCount(1);
+
+    expectClean(errors);
+  });
+
+  test('every draggable card has a keyboard twin', async ({ page }) => {
+    const errors = watchForErrors(page);
+    await signIn(page);
+    await page.goto('/orders?view=pipeline');
+
+    const board = page.locator('[aria-label="Order pipeline"]');
+    await expect(board.locator('li').first()).toBeVisible({ timeout: 15_000 });
+
+    // Drag-and-drop is pointer-only; this button is the sole keyboard path to a move.
+    const move = board.getByRole('button', { name: /^Move FR\d+ to / }).first();
+    await expect(move).toBeVisible();
+    await move.focus();
+    await expect(move).toBeFocused();
+
+    // A closed order is at the end of the flow and must offer nothing.
+    const closed = board.locator('[aria-label^="Closed,"]');
+    await expect(closed.getByRole('button', { name: /^Move / })).toHaveCount(0);
+
     expectClean(errors);
   });
 

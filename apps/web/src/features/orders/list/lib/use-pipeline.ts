@@ -3,19 +3,18 @@ import type {
   OrderDetailDto,
   OrderListItemDto,
   OrderStatus,
+  PipelineQuery,
   PipelineResponse,
   UpdateOrderStatusInput,
 } from '@freitty/contracts';
 import { apiFetch } from '../../../../lib/api-client';
 import { queryKeys } from '../../../../lib/query-keys';
+import { toPipelineQueryString } from './list-url-state';
 
-/** Nested under `queryKeys.orders.all` so every existing order invalidation also refreshes the board. */
-const pipelineQueryKey = [...queryKeys.orders.all, 'pipeline'] as const;
-
-export function usePipeline() {
+export function usePipeline(query: PipelineQuery) {
   return useQuery({
-    queryKey: pipelineQueryKey,
-    queryFn: () => apiFetch<PipelineResponse>('/orders/pipeline'),
+    queryKey: queryKeys.orders.pipeline(query),
+    queryFn: () => apiFetch<PipelineResponse>(`/orders/pipeline?${toPipelineQueryString(query)}`),
   });
 }
 
@@ -52,8 +51,14 @@ export interface MoveOrderVariables {
   to: OrderStatus;
 }
 
-export function useMoveOrderStatus() {
+/**
+ * Optimistic move against the board currently on screen. It writes through
+ * `queryKeys.orders.pipeline(query)`, so it must be given the same filters the
+ * visible board was fetched with — a stale key would leave the drop un-reverted.
+ */
+export function useMoveOrderStatus(query: PipelineQuery) {
   const queryClient = useQueryClient();
+  const pipelineQueryKey = queryKeys.orders.pipeline(query);
 
   return useMutation({
     mutationFn: ({ number, to }: MoveOrderVariables) =>
