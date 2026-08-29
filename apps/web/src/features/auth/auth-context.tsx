@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AuthResponse, UserDto } from '@freitty/contracts';
-import { apiFetch, setAccessToken } from '../../lib/api-client';
+import { apiFetch, refreshSession, setAccessToken } from '../../lib/api-client';
 
 interface AuthContextValue {
   user: UserDto | null;
@@ -20,18 +20,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     async function silentRefresh() {
-      try {
-        const res = await apiFetch<AuthResponse>('/auth/refresh', { method: 'POST' });
-        if (cancelled) return;
-        setAccessToken(res.accessToken);
-        setUser(res.user);
-      } catch {
-        if (cancelled) return;
-        setAccessToken(null);
-        setUser(null);
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
+      // refreshSession() is the single-flight entry point — see its doc comment for why
+      // going straight to POST /auth/refresh here would log the user out on a reload.
+      const session = await refreshSession();
+      if (cancelled) return;
+      setUser(session?.user ?? null);
+      setIsLoading(false);
     }
 
     void silentRefresh();

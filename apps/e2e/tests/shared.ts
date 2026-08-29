@@ -47,6 +47,34 @@ export async function signIn(page: Page, email = ADMIN_EMAIL): Promise<void> {
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 });
 }
 
+// Cap so one runaway list cannot produce a 20k-pixel deliverable.
+const MAX_SHOT_HEIGHT = 4000;
+
+/**
+ * Whole-screen screenshot. `fullPage` alone stopped being enough once AppShell became
+ * `h-screen overflow-hidden` with the page scrolling inside an inner container: the
+ * document itself never grows, so Playwright captured the viewport and quietly cropped
+ * everything below the fold — the activity charts included.
+ */
 export async function shot(page: Page, name: string): Promise<void> {
+  const viewport = page.viewportSize();
+  const hidden = await page.evaluate(() => {
+    let max = 0;
+    for (const el of document.querySelectorAll('*')) {
+      max = Math.max(max, el.scrollHeight - el.clientHeight);
+    }
+    return max;
+  });
+
+  const grown = viewport && hidden > 0;
+  if (grown) {
+    await page.setViewportSize({
+      width: viewport.width,
+      height: Math.min(viewport.height + hidden, MAX_SHOT_HEIGHT),
+    });
+  }
+
   await page.screenshot({ path: `screenshots/${name}.png`, fullPage: true });
+
+  if (grown) await page.setViewportSize(viewport);
 }

@@ -8,6 +8,13 @@ import { useAuth } from './auth-context';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
+// Whether dev-login is available is the API's decision (AUTH_DEV_LOGIN_ENABLED); the client
+// only decides whether to offer it. Offer it whenever Google cannot be the way in — no client
+// ID configured — and additionally on the dev server, where the Playwright suite signs in
+// through this form. Tying it to "no client ID" alone meant that setting one locally silently
+// removed the only entry point the tests have.
+const SHOW_DEV_LOGIN = !GOOGLE_CLIENT_ID || import.meta.env.DEV;
+
 declare global {
   interface Window {
     google?: {
@@ -119,9 +126,17 @@ export function LoginPage() {
           </div>
         )}
 
-        {GOOGLE_CLIENT_ID ? (
-          <div ref={googleButtonRef} className="flex justify-center" />
-        ) : (
+        {GOOGLE_CLIENT_ID && <div ref={googleButtonRef} className="flex justify-center" />}
+
+        {GOOGLE_CLIENT_ID && SHOW_DEV_LOGIN && (
+          <div className="my-4 flex items-center gap-3 text-[11px] uppercase tracking-wide text-fc-muted">
+            <span className="h-px flex-1 bg-fc-border" />
+            or
+            <span className="h-px flex-1 bg-fc-border" />
+          </div>
+        )}
+
+        {SHOW_DEV_LOGIN && (
           <form onSubmit={handleDevLogin} className="flex flex-col gap-3">
             <div>
               <label
@@ -144,7 +159,9 @@ export function LoginPage() {
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'Signing in…' : 'Sign in'}
             </Button>
-            <p className="text-center text-[11px] text-fc-muted">Dev login — Google Sign-In not configured</p>
+            <p className="text-center text-[11px] text-fc-muted">
+              {GOOGLE_CLIENT_ID ? 'Dev login — development server only' : 'Dev login — Google Sign-In not configured'}
+            </p>
           </form>
         )}
       </Card>

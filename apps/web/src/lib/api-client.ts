@@ -1,3 +1,5 @@
+import type { AuthResponse } from '@freitty/contracts';
+
 export const API_BASE_URL = import.meta.env.VITE_API_URL ?? '';
 
 let accessToken: string | null = null;
@@ -22,12 +24,10 @@ export class ApiError extends Error {
   }
 }
 
-interface RefreshBody {
-  accessToken: string;
-}
-
-function isRefreshBody(value: unknown): value is RefreshBody {
-  return typeof value === 'object' && value !== null && typeof (value as RefreshBody).accessToken === 'string';
+function isAuthResponse(value: unknown): value is AuthResponse {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Partial<AuthResponse>;
+  return typeof candidate.accessToken === 'string' && typeof candidate.user === 'object' && candidate.user !== null;
 }
 
 function extractMessage(body: unknown): string | undefined {
@@ -49,11 +49,18 @@ async function parseBody(res: Response): Promise<unknown> {
   }
 }
 
-// Single in-flight refresh shared across concurrent 401s so a burst of requests
-// doesn't trigger a burst of refresh-token rotations.
-let refreshPromise: Promise<string | null> | null = null;
+let refreshPromise: Promise<AuthResponse | null> | null = null;
 
-async function refreshAccessToken(): Promise<string | null> {
+/**
+ * Exchanges the httpOnly refresh cookie for a new access token, and returns the session
+ * it belongs to. Every caller goes through here — the mount-time bootstrap in AuthProvider
+ * and the 401 retry below — because the server rotates the refresh token and revokes the
+ * old one on use. Two requests racing means the second one replays a token that no longer
+ * exists and gets a 401, which the app cannot tell apart from a genuinely dead session, so
+ * it signs the user out. React's StrictMode double-mount makes that race the *normal* path
+ * on a dev reload, not an edge case.
+ */
+export async function refreshSession(): Promise<AuthResponse | null> {
   refreshPromise ??= (async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -65,12 +72,12 @@ async function refreshAccessToken(): Promise<string | null> {
         return null;
       }
       const body = await parseBody(res);
-      if (!isRefreshBody(body)) {
+      if (!isAuthResponse(body)) {
         setAccessToken(null);
         return null;
       }
       setAccessToken(body.accessToken);
-      return body.accessToken;
+      return body;
     } catch {
       setAccessToken(null);
       return null;
@@ -105,9 +112,9 @@ async function fetchWithRefresh(path: string, init: RequestInit = {}): Promise<R
   let res = await rawFetch(path, init, getAccessToken());
 
   if (res.status === 401 && !path.startsWith('/auth/')) {
-    const refreshedToken = await refreshAccessToken();
-    if (refreshedToken) {
-      res = await rawFetch(path, init, refreshedToken);
+    const session = await refreshSession();
+    if (session) {
+      res = await rawFetch(path, init, session.accessToken);
     }
   }
 
