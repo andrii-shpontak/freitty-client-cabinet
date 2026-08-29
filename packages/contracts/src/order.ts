@@ -197,13 +197,28 @@ export const updateOrderInputSchema = createOrderInputShape.partial();
 export type UpdateOrderInput = z.infer<typeof updateOrderInputSchema>;
 
 export const orderListQuerySchema = z.object({
-  tab: orderTabSchema.default('all'),
-  hub: hubFilterSchema.default('ALL'),
-  dateRange: dateRangeFilterSchema.default('ALL_TIME'),
-  status: statusFilterSchema.default('ANY'),
-  q: z.string().optional(),
-  page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().default(6),
+  tab: orderTabSchema
+    .default('all')
+    .describe(
+      'List bucket. Drafts, alert-flagged orders and the two types partition the set exactly once.',
+    ),
+  hub: hubFilterSchema.default('ALL').describe('Restrict to one hub; ALL applies no hub filter.'),
+  dateRange: dateRangeFilterSchema
+    .default('ALL_TIME')
+    .describe(
+      'Window over scheduledAt. LAST_30_DAYS has no upper bound, so upcoming shipments still appear.',
+    ),
+  status: statusFilterSchema
+    .default('ANY')
+    .describe(
+      'Coarse status filter: NEW is READY, IN_PROGRESS covers the four in-flight statuses.',
+    ),
+  q: z
+    .string()
+    .optional()
+    .describe('Case-insensitive substring match on order number, Ref N and sub-order Ref N.'),
+  page: z.coerce.number().int().positive().default(1).describe('1-based page number.'),
+  limit: z.coerce.number().int().positive().default(6).describe('Orders per page.'),
 });
 export type OrderListQuery = z.infer<typeof orderListQuerySchema>;
 
@@ -224,7 +239,6 @@ export const orderListResponseSchema = z.object({
   tabCounts: tabCountsSchema,
 });
 export type OrderListResponse = z.infer<typeof orderListResponseSchema>;
-
 
 export const commentAuthorSchema = z.object({
   shortCode: z.string(),
@@ -268,7 +282,6 @@ export const updateOrderStatusInputSchema = z.object({
 });
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusInputSchema>;
 
-
 /**
  * The board reuses the list's filter set so a hub/date/status/search choice narrows
  * both views identically. `page`/`limit` are omitted on purpose: the board pages per
@@ -295,7 +308,6 @@ export const pipelineResponseSchema = z.object({
   columns: z.array(pipelineColumnDtoSchema),
 });
 export type PipelineResponse = z.infer<typeof pipelineResponseSchema>;
-
 
 export const shareLinkDtoSchema = z.object({
   url: z.string(),

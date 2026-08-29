@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { buildApiSchemaComponents } from './common/swagger/api-schemas';
 import type { Env } from './config/env.schema';
 
 async function bootstrap(): Promise<void> {
@@ -30,10 +31,28 @@ async function bootstrap(): Promise<void> {
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Freitty Client Cabinet API')
+    .setDescription(
+      'Every route is prefixed with `/api/v1`. All of them require a Bearer access token ' +
+        'except `/auth/*`, `/health` and `GET /orders/shared/{token}`. Obtain a token from ' +
+        '`POST /auth/google`; it is short-lived and renewed via `POST /auth/refresh`, which ' +
+        'authenticates with the httpOnly refresh cookie rather than a header.',
+    )
     .setVersion('1.0')
-    .addBearerAuth()
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'bearer')
+    .addTag('Auth', 'Sign-in, access-token renewal and sign-out')
+    .addTag('Orders', 'Order lifecycle: list, board, drafts, operations, supplies, sharing')
+    .addTag('Dashboard', 'Aggregated KPIs and activity series for the current company')
+    .addTag('Users', 'The signed-in user')
+    .addTag('Reference', 'Static pick-lists that populate order forms')
+    .addTag('Health', 'Liveness probe')
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
+  // Schemas come from the Zod contracts rather than from decorated classes, so they are
+  // merged in after Nest has built the paths from the controllers.
+  document.components = {
+    ...document.components,
+    schemas: { ...document.components?.schemas, ...buildApiSchemaComponents() },
+  };
   SwaggerModule.setup('api/docs', app, document);
 
   await app.listen(config.get('PORT', { infer: true }), '0.0.0.0');

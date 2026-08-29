@@ -10,6 +10,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   type AuthResponse,
   type DevLoginInput,
@@ -20,11 +21,18 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Public } from '../common/decorators/public.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
+import {
+  ApiErrorResponse,
+  ApiValidationErrorResponse,
+  ApiZodBody,
+  ApiZodResponse,
+} from '../common/swagger/api-zod.decorators';
 import type { Env } from '../config/env.schema';
 import { AuthService } from './auth.service';
 
 const REFRESH_COOKIE_NAME = 'freitty_refresh_token';
 
+@ApiTags('Auth')
 @Controller('auth')
 @Public()
 export class AuthController {
@@ -34,6 +42,19 @@ export class AuthController {
   ) {}
 
   @Post('google')
+  @ApiOperation({
+    summary: 'Exchange a Google ID token for an access token',
+    description:
+      'Also sets the httpOnly `freitty_refresh_token` cookie alongside the JSON access token.',
+  })
+  @ApiZodBody('GoogleLoginInput')
+  @ApiZodResponse({
+    status: 201,
+    schema: 'AuthResponse',
+    description: 'Access token, its lifetime in seconds, and the signed-in user.',
+  })
+  @ApiValidationErrorResponse()
+  @ApiErrorResponse(401, 'Google ID token failed verification or carried no sub/email.')
   async googleLogin(
     @Body(new ZodValidationPipe(googleLoginInputSchema)) body: GoogleLoginInput,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -46,6 +67,21 @@ export class AuthController {
   // Guarded by AUTH_DEV_LOGIN_ENABLED because no Google client ID is available in this
   // environment; Google verification above is fully implemented and remains the primary path.
   @Post('dev-login')
+  @ApiOperation({
+    summary: 'Sign in as an existing user by email, without Google',
+    description:
+      'Non-production escape hatch behind `AUTH_DEV_LOGIN_ENABLED`; answers 404 when that flag ' +
+      'is off. Sets the httpOnly `freitty_refresh_token` cookie alongside the JSON access token.',
+  })
+  @ApiZodBody('DevLoginInput')
+  @ApiZodResponse({
+    status: 201,
+    schema: 'AuthResponse',
+    description: 'Access token, its lifetime in seconds, and the signed-in user.',
+  })
+  @ApiValidationErrorResponse()
+  @ApiErrorResponse(401, 'No user exists with that email.')
+  @ApiErrorResponse(404, 'Dev login is disabled in this environment.')
   async devLogin(
     @Body(new ZodValidationPipe(devLoginInputSchema)) body: DevLoginInput,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -59,6 +95,20 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @ApiOperation({
+    summary: 'Rotate the refresh cookie and issue a new access token',
+    description:
+      'Authenticates with the httpOnly `freitty_refresh_token` cookie rather than a Bearer ' +
+      'header, and replaces that cookie with a fresh one. A request whose `Origin` is not in ' +
+      '`CORS_ORIGINS` is rejected with 403.',
+  })
+  @ApiZodResponse({
+    status: 201,
+    schema: 'AuthResponse',
+    description: 'A new access token; the rotated refresh cookie is set on the response.',
+  })
+  @ApiErrorResponse(401, 'Refresh cookie missing, unknown, revoked or expired.')
+  @ApiErrorResponse(403, 'Origin is not one of CORS_ORIGINS.')
   async refresh(
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -71,6 +121,14 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Revoke the refresh token and clear its cookie',
+    description:
+      'Authenticates with the httpOnly `freitty_refresh_token` cookie. A request whose `Origin` ' +
+      'is not in `CORS_ORIGINS` is rejected with 403.',
+  })
+  @ApiNoContentResponse({ description: 'Refresh token revoked and the cookie cleared.' })
+  @ApiErrorResponse(403, 'Origin is not one of CORS_ORIGINS.')
   async logout(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply): Promise<void> {
     this.assertTrustedOrigin(request);
     const token = this.getRefreshCookie(request);
