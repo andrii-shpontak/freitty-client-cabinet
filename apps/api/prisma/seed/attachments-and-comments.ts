@@ -11,6 +11,7 @@
 // and folding seven unloading shots into it would render as "📷 12/5".
 import type { OperationKind, Prisma } from '@prisma/client';
 import type { NamedOrders } from './named-orders';
+import { at } from './at';
 import { photoDataUri, type PhotoVariant } from './photo-placeholder';
 import type { ReferenceData } from './reference-data';
 
@@ -24,7 +25,7 @@ interface OrderPhotoSpec extends PhotoSpec {
 }
 
 interface CommentSpec {
-  author: string;
+  author: keyof ReferenceData['users'];
   body: string;
   minutesAfterSchedule: number;
 }
@@ -180,7 +181,7 @@ export async function seedAttachmentsAndComments(
         );
       }
       for (let i = 0; i < operation.photoCount; i++) {
-        const spec = specs[i];
+        const spec = at(specs, i, `${operation.kind} photo caption`);
         await tx.attachment.create({
           data: {
             operationId: operation.id,
@@ -205,7 +206,6 @@ export async function seedAttachmentsAndComments(
 
     for (const spec of ORDER_COMMENTS[order.number] ?? []) {
       const author = ref.users[spec.author];
-      if (!author) throw new Error(`[seed] unknown comment author ${spec.author}`);
       await tx.comment.create({
         data: {
           orderId: order.id,

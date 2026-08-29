@@ -5,16 +5,17 @@
 // the ~10 weeks of generated history are placed at a fixed day offset from
 // this anchor, so re-running the seed on a different day shifts the whole
 // dataset forward with it while preserving every relative gap.
+import { buildBucketWindows, type BucketWindow } from '../../src/dashboard/activity-bucket.util';
+
 export const MINUTE_MS = 60 * 1000;
 export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
-export const WEEK_MS = 7 * DAY_MS;
 
-// Captured once, at seed start. SEED_NOW must be the *real* current instant,
-// not offset into the future: every dateInWeek(10, day, hour) value is <
-// weekStart(10) + WEEK_MS = SEED_NOW by construction, so as long as SEED_NOW
-// itself isn't ahead of real time, nothing we generate can be a future
-// timestamp relative to Postgres's own now() when queries run moments later.
+// Captured once, at seed start, and handed to the dashboard's window builder as its
+// `referenceNow` (see CW_WINDOWS below). SEED_NOW must be the *real* current instant, not
+// offset into the future: the current CW bucket runs to the end of today, so what keeps
+// generated rows in the past is the day offsets the generators pick plus SEED_NOW itself
+// not being ahead of real time.
 // (A prior version offset SEED_NOW +1.5 days ahead of "today" — harmless
 // with the old fixed-date anchor, but it pushed some week-10 rows past real
 // now() once the anchor became live, undercounting "last 30 days" by one.)
@@ -49,22 +50,25 @@ export function todayAt(hour: number, minute = 0): Date {
   return new Date(ANCHOR_DAY.getTime() + hour * HOUR_MS + minute * MINUTE_MS - TODAY_SHIFT_MS);
 }
 
-/** Start of week `weekNum` (1..10, where 10 is the most recent/current week ending at SEED_NOW). */
-export function weekStart(weekNum: number): Date {
-  const weeksBeforeNow = 10 - weekNum;
-  return new Date(SEED_NOW.getTime() - (weeksBeforeNow + 1) * WEEK_MS);
-}
+// W1..W10 is not a grid the seed owns. It is exactly the CW bucket list the dashboard
+// draws — `buildBucketWindows` is the same function DashboardService.getActivity calls —
+// so a row a generator places "in week 7" lands in the bar the chart labels W7 and inside
+// the window the "vs previous month" delta compares. The seed used to keep a second,
+// instant-anchored grid here ([SEED_NOW - 28d, SEED_NOW) and friends) while the dashboard
+// aligned its windows to UTC midnight; the two disagreed by up to a day, which is how the
+// seed came to assert +20% growth on data the screen rendered as +15%.
+const CW_WINDOWS = buildBucketWindows('CW', SEED_NOW);
 
-/** A date inside week `weekNum`, offset by `dayOfWeek` (0..6) and `hour`. */
-export function dateInWeek(weekNum: number, dayOfWeek: number, hour = 10): Date {
-  return new Date(weekStart(weekNum).getTime() + dayOfWeek * DAY_MS + hour * 60 * 60 * 1000);
-}
-
-/** Which week bucket (1..10) a date falls in, or null if outside the 10-week window. */
-export function weekNumberForDate(date: Date): number | null {
-  for (let w = 1; w <= 10; w++) {
-    const start = weekStart(w).getTime();
-    if (date.getTime() >= start && date.getTime() < start + WEEK_MS) return w;
+/** The dashboard CW bucket for week `weekNum` (1..10, 10 being the current week). */
+function cwWindow(weekNum: number): BucketWindow {
+  const window = CW_WINDOWS[weekNum - 1];
+  if (!window) {
+    throw new Error(`[seed] week ${weekNum} is outside the chart's W1..W${CW_WINDOWS.length}`);
   }
-  return null;
+  return window;
+}
+
+/** A date inside week `weekNum` (1..10, 10 being the current week), at `dayOfWeek` + `hour`. */
+export function dateInWeek(weekNum: number, dayOfWeek: number, hour = 10): Date {
+  return new Date(cwWindow(weekNum).start.getTime() + dayOfWeek * DAY_MS + hour * HOUR_MS);
 }

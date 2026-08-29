@@ -98,12 +98,10 @@ async function rawFetch(path: string, init: RequestInit, token: string | null): 
   });
 }
 
-/**
- * Fetch wrapper for `/api/v1/*`. Attaches the in-memory access token, and on a
- * 401 (outside `/auth/*`) transparently refreshes it once via the httpOnly
- * cookie and retries the original request before giving up.
- */
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+// Shared by apiFetch and downloadFile: attaches the in-memory access token, and on a
+// 401 (outside `/auth/*`) transparently refreshes it once via the httpOnly cookie and
+// retries the original request before giving up.
+async function fetchWithRefresh(path: string, init: RequestInit = {}): Promise<Response> {
   let res = await rawFetch(path, init, getAccessToken());
 
   if (res.status === 401 && !path.startsWith('/auth/')) {
@@ -112,6 +110,15 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       res = await rawFetch(path, init, refreshedToken);
     }
   }
+
+  return res;
+}
+
+/**
+ * Fetch wrapper for `/api/v1/*`. See `fetchWithRefresh` for the auth/retry behaviour.
+ */
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetchWithRefresh(path, init);
 
   if (!res.ok) {
     const body = await parseBody(res);
@@ -131,7 +138,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
  * token at all.
  */
 export async function downloadFile(path: string, filename: string): Promise<void> {
-  const res = await rawFetch(path, {}, getAccessToken());
+  const res = await fetchWithRefresh(path);
   if (!res.ok) throw new ApiError(res.status, null);
 
   const url = URL.createObjectURL(await res.blob());

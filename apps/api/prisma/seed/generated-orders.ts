@@ -8,6 +8,7 @@
 // (4 active among the named orders + 3 here) and Closed totals 19.
 import type { Order, Prisma } from '@prisma/client';
 import type { ReferenceData } from './reference-data';
+import { at } from './at';
 import { dateInWeek } from './constants';
 
 interface GeneratedOrders {
@@ -67,10 +68,10 @@ export async function seedGeneratedOrders(
     { number: 'FR001702', status: 'IN_TRANSIT', week: 7, day: 3, awaitingAction: false },
   ];
   for (let i = 0; i < activeSpecs.length; i++) {
-    const spec = activeSpecs[i];
-    const hub = hubList[i % hubList.length];
-    const carrier = carrierList[i % carrierList.length];
-    const creator = creatorList[i % creatorList.length];
+    const spec = at(activeSpecs, i, 'active order spec');
+    const hub = at(hubList, i % hubList.length, 'hub');
+    const carrier = at(carrierList, i % carrierList.length, 'carrier');
+    const creator = at(creatorList, i % creatorList.length, 'creator');
     const order = await tx.order.create({
       data: {
         number: spec.number,
@@ -78,7 +79,7 @@ export async function seedGeneratedOrders(
         status: spec.status,
         refN: nextRefN(),
         hubId: hub.id,
-        destination: DESTINATIONS[i % DESTINATIONS.length],
+        destination: at(DESTINATIONS, i % DESTINATIONS.length, 'destination'),
         scheduledAt: dateInWeek(spec.week, spec.day, 9),
         declaredQty: 12 + i * 3,
         unitType: 'STANDARD',
@@ -116,10 +117,10 @@ export async function seedGeneratedOrders(
   ];
   const crossDockClosed: Order[] = [];
   for (let i = 0; i < crossDockClosedSpecs.length; i++) {
-    const spec = crossDockClosedSpecs[i];
-    const hub = hubList[i % hubList.length];
-    const carrier = carrierList[i % carrierList.length];
-    const creator = creatorList[i % creatorList.length];
+    const spec = at(crossDockClosedSpecs, i, 'closed cross-dock spec');
+    const hub = at(hubList, i % hubList.length, 'hub');
+    const carrier = at(carrierList, i % carrierList.length, 'carrier');
+    const creator = at(creatorList, i % creatorList.length, 'creator');
     const order = await tx.order.create({
       data: {
         number: `FR0017${String(3 + i).padStart(2, '0')}`,
@@ -127,7 +128,7 @@ export async function seedGeneratedOrders(
         status: 'CLOSED',
         refN: nextRefN(),
         hubId: hub.id,
-        destination: DESTINATIONS[(i + 4) % DESTINATIONS.length],
+        destination: at(DESTINATIONS, (i + 4) % DESTINATIONS.length, 'destination'),
         scheduledAt: dateInWeek(spec.week, spec.day, 8),
         declaredQty: 14 + (i % 6) * 2,
         unitType: i % 2 === 0 ? 'STANDARD' : 'XL',
@@ -151,10 +152,11 @@ export async function seedGeneratedOrders(
   ];
   const consolidationClosed: Order[] = [];
   for (let i = 0; i < 4; i++) {
-    const spec = consolidationClosedSpecs[i];
-    const hub = hubList[i % hubList.length];
-    const carrier = carrierList[(i + 1) % carrierList.length];
-    const creator = creatorList[(i + 2) % creatorList.length];
+    const spec = at(consolidationClosedSpecs, i, 'closed consolidation spec');
+    const hub = at(hubList, i % hubList.length, 'hub');
+    const carrier = at(carrierList, (i + 1) % carrierList.length, 'carrier');
+    const creator = at(creatorList, (i + 2) % creatorList.length, 'creator');
+    const subOrderCount = at(subOrderCounts, i, 'sub-order count');
     const palletBase = 8 + i * 3;
     const order = await tx.order.create({
       data: {
@@ -162,9 +164,9 @@ export async function seedGeneratedOrders(
         type: 'CONSOLIDATION',
         status: 'CLOSED',
         hubId: hub.id,
-        destination: DESTINATIONS[(i + 8) % DESTINATIONS.length],
+        destination: at(DESTINATIONS, (i + 8) % DESTINATIONS.length, 'destination'),
         scheduledAt: dateInWeek(spec.week, spec.day, 8),
-        declaredQty: palletBase * subOrderCounts[i],
+        declaredQty: palletBase * subOrderCount,
         unitType: 'STANDARD',
         carrierId: carrier.id,
         createdById: creator.id,
@@ -173,7 +175,7 @@ export async function seedGeneratedOrders(
         paidAt: dateInWeek(spec.week, spec.day, 15),
         invoiceNumber: nextInvoiceNumber(),
         subOrders: {
-          create: Array.from({ length: subOrderCounts[i] }, (_, subIndex) => ({
+          create: Array.from({ length: subOrderCount }, (_, subIndex) => ({
             code: `FR0017${String(15 + i).padStart(2, '0')}-${subIndex + 1}`,
             refN: nextRefN(),
             palletQty: palletBase + subIndex,

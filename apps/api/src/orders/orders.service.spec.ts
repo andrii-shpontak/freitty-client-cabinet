@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -410,7 +411,7 @@ describe('OrdersService (integration)', () => {
       const updated = await ordersService.changeStatus(order.number, { status: 'IN_PROGRESS' }, user);
       expect(updated.status).toBe('IN_PROGRESS');
 
-      const timeline = await ordersService.getTimeline(order.number);
+      const timeline = await ordersService.getTimeline(order.number, companyId);
       expect(timeline[0]).toMatchObject({ kind: 'STATUS_CHANGED', label: 'Status changed to In Progress' });
     });
 
@@ -521,11 +522,11 @@ describe('OrdersService (integration)', () => {
       await ordersService.addComment(orderNumber, { body: 'First note' }, user);
       await ordersService.addComment(orderNumber, { body: 'Second note' }, dispatcher);
 
-      const comments = await ordersService.getComments(orderNumber);
+      const comments = await ordersService.getComments(orderNumber, companyId);
       expect(comments.map((c) => c.body)).toEqual(['First note', 'Second note']);
       expect(comments[1]?.author.shortCode).toBe('OT2');
 
-      const timeline = await ordersService.getTimeline(orderNumber);
+      const timeline = await ordersService.getTimeline(orderNumber, companyId);
       expect(timeline.filter((entry) => entry.kind === 'NOTE_ADDED')).toHaveLength(2);
     });
 
@@ -560,7 +561,7 @@ describe('OrdersService (integration)', () => {
       });
       expect(parsed).not.toHaveProperty('lineTotalCents');
 
-      const detail = await ordersService.addSupply(orderNumber, parsed);
+      const detail = await ordersService.addSupply(orderNumber, parsed, companyId);
       const supply = detail.supplies.find((s) => s.sku === 'STRAP-2IN');
       expect(supply?.lineTotalCents).toBe(1000);
       expect(detail.supplySubtotalCents).toBe(1000);
@@ -568,12 +569,11 @@ describe('OrdersService (integration)', () => {
     });
 
     it('keeps Order.totalCents in step with the supply subtotal', async () => {
-      await ordersService.addSupply(orderNumber, {
-        sku: 'CORNER-48',
-        category: 'EDGE_PROTECT',
-        qty: 10,
-        unitPriceCents: 130,
-      });
+      await ordersService.addSupply(
+        orderNumber,
+        { sku: 'CORNER-48', category: 'EDGE_PROTECT', qty: 10, unitPriceCents: 130 },
+        companyId,
+      );
       const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } });
       expect(order.totalCents).toBe(1000 + 1300);
     });
@@ -703,7 +703,7 @@ describe('OrdersService (integration)', () => {
         }),
       );
 
-      const link = await pinned.createShareLink(orderNumber);
+      const link = await pinned.createShareLink(orderNumber, companyId);
 
       // Not https://api-admin.example.com — the whitelist order must not decide this.
       expect(link.url.startsWith('https://cabinet.example.com/share/')).toBe(true);
@@ -711,7 +711,7 @@ describe('OrdersService (integration)', () => {
 
     it('mints an expiring link whose URL uses the web origin and carries an SVG QR code', async () => {
       // PUBLIC_WEB_ORIGIN is empty on this fixture, so this also covers the CORS fallback.
-      const link = await ordersService.createShareLink(orderNumber);
+      const link = await ordersService.createShareLink(orderNumber, companyId);
       expect(link.url.startsWith('http://localhost:5173/share/')).toBe(true);
       expect(link.qrSvg.trimStart().startsWith('<?xml') || link.qrSvg.trimStart().startsWith('<svg')).toBe(true);
       expect(link.qrSvg).toContain('</svg>');
@@ -719,7 +719,7 @@ describe('OrdersService (integration)', () => {
     });
 
     it('resolves a valid token to a payload with no money, people or note fields', async () => {
-      const link = await ordersService.createShareLink(orderNumber);
+      const link = await ordersService.createShareLink(orderNumber, companyId);
       const token = link.url.split('/share/')[1]!;
       const shared = await ordersService.getSharedOrder(token);
 
@@ -775,10 +775,135 @@ describe('OrdersService (integration)', () => {
 
   describe('BOL PDF', () => {
     it('renders a real PDF document for a consolidation order', async () => {
-      const result = await ordersService.buildBol('TESTORD-004');
+      const result = await ordersService.buildBol('TESTORD-004', companyId);
       expect(result.filename).toBe('bol-TESTORD-004.pdf');
       expect(Buffer.from(result.bytes).subarray(0, 5).toString('latin1')).toBe('%PDF-');
       expect(result.bytes.byteLength).toBeGreaterThan(1000);
+    });
+  });
+
+  // Guards findOrderScoped (see its doc comment): every by-number entry point must 404 for
+  // a caller from another company, not just the list.
+  describe('cross-company access', () => {
+    let otherCompanyId: string;
+    let otherUser: AuthenticatedUser;
+    let foreignNumber: string;
+    let foreignId: string;
+    let foreignDraftNumber: string;
+
+    beforeAll(async () => {
+      const company = await prisma.company.create({ data: { name: 'ORDTEST Other Co' } });
+      otherCompanyId = company.id;
+
+      const owner = await prisma.user.create({
+        data: {
+          email: 'ordtest-other@test.local',
+          name: 'ORDTEST Other Admin',
+          shortCode: 'OT3',
+          role: 'ADMIN',
+          companyId: otherCompanyId,
+        },
+      });
+      otherUser = { id: owner.id, email: owner.email, role: owner.role, companyId: otherCompanyId };
+
+      const foreign = await prisma.order.create({
+        data: {
+          companyId: otherCompanyId,
+          createdById: owner.id,
+          unitType: 'STANDARD',
+          number: 'TESTIDOR-001',
+          type: 'CROSS_DOCK',
+          status: 'IN_PROGRESS',
+          hubId: hubA.id,
+          refN: 'TESTIDOR-REF',
+          scheduledAt: now,
+          declaredQty: 6,
+        },
+      });
+      foreignNumber = foreign.number;
+      foreignId = foreign.id;
+
+      const foreignDraft = await prisma.order.create({
+        data: {
+          companyId: otherCompanyId,
+          createdById: owner.id,
+          unitType: 'STANDARD',
+          number: 'TESTIDOR-DRAFT-01',
+          type: 'CROSS_DOCK',
+          status: 'DRAFT',
+          hubId: hubA.id,
+          refN: 'TESTIDOR-DRAFT-REF',
+          scheduledAt: now,
+          declaredQty: 2,
+        },
+      });
+      foreignDraftNumber = foreignDraft.number;
+    });
+
+    afterAll(async () => {
+      await prisma.order.deleteMany({ where: { companyId: otherCompanyId } });
+      await prisma.user.deleteMany({ where: { companyId: otherCompanyId } });
+      await prisma.company.delete({ where: { id: otherCompanyId } });
+    });
+
+    it('never lists or counts another company\'s order', async () => {
+      const result = await ordersService.listOrders(baseQuery({ q: 'TESTIDOR' }), user);
+      expect(result.items).toEqual([]);
+      expect(result.total).toBe(0);
+
+      const board = await ordersService.getPipeline({ tab: 'all', hub: 'ALL', dateRange: 'ALL_TIME', status: 'ANY', q: 'TESTIDOR' }, user);
+      expect(board.columns.flatMap((entry) => entry.orders)).toEqual([]);
+    });
+
+    it('404s every read addressed by a foreign order number', async () => {
+      await expect(ordersService.getOrderDetail(foreignNumber, companyId)).rejects.toThrow(NotFoundException);
+      await expect(ordersService.getTimeline(foreignNumber, companyId)).rejects.toThrow(NotFoundException);
+      await expect(ordersService.getComments(foreignNumber, companyId)).rejects.toThrow(NotFoundException);
+      await expect(ordersService.buildBol(foreignNumber, companyId)).rejects.toThrow(NotFoundException);
+    });
+
+    it('404s every write addressed by a foreign order number, and writes nothing', async () => {
+      await expect(ordersService.addComment(foreignNumber, { body: 'leaked' }, user)).rejects.toThrow(NotFoundException);
+      await expect(
+        ordersService.addOperation(foreignNumber, { kind: 'UNLOADING', qty: 1, unitType: 'STANDARD' }, user),
+      ).rejects.toThrow(NotFoundException);
+      await expect(
+        ordersService.addSupply(foreignNumber, { sku: 'STRAP-2IN', category: 'SECUREMENT', qty: 1, unitPriceCents: 100 }, companyId),
+      ).rejects.toThrow(NotFoundException);
+      await expect(ordersService.changeStatus(foreignNumber, { status: 'IN_TRANSIT' }, user)).rejects.toThrow(NotFoundException);
+      await expect(ordersService.updateOrder(foreignDraftNumber, { refN: 'hijacked' }, user)).rejects.toThrow(NotFoundException);
+      await expect(ordersService.submitOrder(foreignDraftNumber, user)).rejects.toThrow(NotFoundException);
+
+      const untouched = await prisma.order.findUniqueOrThrow({
+        where: { id: foreignId },
+        include: { comments: true, operations: true, supplies: true, events: true },
+      });
+      expect(untouched.status).toBe('IN_PROGRESS');
+      expect(untouched.totalCents).toBe(0);
+      expect([untouched.comments, untouched.operations, untouched.supplies, untouched.events].map((rows) => rows.length)).toEqual([
+        0, 0, 0, 0,
+      ]);
+
+      const draftUntouched = await prisma.order.findFirstOrThrow({ where: { number: foreignDraftNumber } });
+      expect(draftUntouched.status).toBe('DRAFT');
+      expect(draftUntouched.refN).toBe('TESTIDOR-DRAFT-REF');
+    });
+
+    it('mints a share link only for the issuing company, and the public link still resolves', async () => {
+      await expect(ordersService.createShareLink(foreignNumber, companyId)).rejects.toThrow(NotFoundException);
+
+      const link = await ordersService.createShareLink(foreignNumber, otherCompanyId);
+      const token = link.url.split('/share/')[1]!;
+      const shared = await ordersService.getSharedOrder(token);
+      expect(shared.number).toBe(foreignNumber);
+    });
+
+    it('still serves the order to its own company, so the 404 is the scope and not a broken fixture', async () => {
+      const detail = await ordersService.getOrderDetail(foreignNumber, otherCompanyId);
+      expect(detail.number).toBe(foreignNumber);
+      expect(await ordersService.getComments(foreignNumber, otherCompanyId)).toEqual([]);
+      const promoted = await ordersService.submitOrder(foreignDraftNumber, otherUser);
+      expect(promoted.status).toBe('READY');
     });
   });
 });

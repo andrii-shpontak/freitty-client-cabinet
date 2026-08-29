@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { Button } from './button';
 
@@ -6,9 +7,10 @@ export interface ErrorStateProps {
   message?: string;
   onRetry?: () => void;
   className?: string;
+  children?: ReactNode;
 }
 
-export function ErrorState({ title = 'Something went wrong', message, onRetry, className }: ErrorStateProps) {
+export function ErrorState({ title = 'Something went wrong', message, onRetry, className, children }: ErrorStateProps) {
   return (
     <div className={clsx('flex flex-col items-center gap-2 py-16 text-center', className)}>
       <div className="text-3xl" aria-hidden>
@@ -21,6 +23,7 @@ export function ErrorState({ title = 'Something went wrong', message, onRetry, c
           Try again
         </Button>
       )}
+      {children}
     </div>
   );
 }

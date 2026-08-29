@@ -9,6 +9,7 @@ import { formatMoney } from '../lib/order-display';
 import { initials } from '../lib/user-display';
 import { useAuth } from '../features/auth/auth-context';
 import { TopbarSearch } from './topbar-search';
+import { RouteErrorBoundary } from './route-error-boundary';
 
 const BREADCRUMB_LABELS: Record<string, string> = {
   dashboard: 'Dashboard',
@@ -249,7 +250,9 @@ export function AppShell() {
               </span>
             ))}
           </nav>
-          <Outlet />
+          <RouteErrorBoundary>
+            <Outlet />
+          </RouteErrorBoundary>
         </div>
       </div>
     </div>

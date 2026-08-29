@@ -1,5 +1,6 @@
 // ~10 weeks of OrderEvent + Payment (+ LOADING Operation) history so the
-// dashboard's W1..W10 charts and KPIs are backed by real rows.
+// dashboard's W1..W10 charts and KPIs are backed by real rows. `dateInWeek`
+// places rows in the dashboard's own CW buckets — see constants.ts.
 //
 // "Completed (30d)" is modeled as completed shipments (Operation rows with
 // kind=LOADING, appliedAt in the last 30 days) rather than closed Order rows:
@@ -9,6 +10,7 @@
 // take more than one truckload) and decouples this KPI from the 27-row cap.
 import type { Order, Prisma } from '@prisma/client';
 import type { ReferenceData } from './reference-data';
+import { at } from './at';
 import { dateInWeek } from './constants';
 
 export async function seedHistory(
@@ -67,7 +69,7 @@ export async function seedHistory(
     }
   }
 
-  // --- Payments (spend trend / W1..W10, peak W7, +18% vs previous month) ---
+  // --- Payments (spend trend / W1..W10, peak W7, ~+18% vs previous month) ---
   const closedOrders = allOrders.filter((o) => o.status === 'CLOSED' && o.paidAt);
   for (const order of closedOrders) {
     await tx.payment.create({
@@ -93,16 +95,19 @@ export async function seedHistory(
   // Per-week additional counts (excludes the two week-10 fixtures):
   //   W1  W2  W3  W4  W5  W6  W7  W8  W9  W10
   //    1   2   4   5   5   6   5   6   6   5
-  // W7..W10 sum to 22 (+2 fixtures = 24), matching the hard "last 30 days"
-  // assertion exactly. W3..W6 sum to 20, so trailing-4-weeks (24) vs
-  // previous-4-weeks (20) comes out to +20.0% — the closest an integer
+  // The dashboard compares the trailing four CW buckets against the four
+  // before them, so W7..W10 = 22 (+2 fixtures = 24) against W3..W6 = 20 is
+  // the +20.0% growth the chart reports — the closest an integer
   // previous-4-weeks total can land to the +18% target (24/20=+20% beats
   // 24/21=+14.3% for distance from 18%); asserted at that real value in
-  // assertions.ts, not forced to exactly 18.
+  // assertions.ts, not forced to exactly 18. W7..W10 is also the whole of
+  // "Completed (30 d)", which is why it must come to exactly 24.
   //
-  // Week 6 operations are deliberately kept to day-of-week 0..4: week 6 spans
-  // [now-35d, now-28d), and the last ~2 days of that range (day 5..6) fall
-  // inside the 30-day window, which would silently inflate the "24" count.
+  // Weeks 1..6 are deliberately kept to day-of-week 0..3. "Completed (30 d)"
+  // is a rolling window off the wall clock, not a day-aligned one, so its cut
+  // sweeps across the whole of week 6's last day as the day goes on: W6 spans
+  // [midnight-34d, midnight-27d), and a row on day 4 or later of it would drop
+  // in or out of the 30-day count depending on the hour the seed ran.
   const weekTargets: [week: number, count: number][] = [
     [1, 1],
     [2, 2],
@@ -125,7 +130,7 @@ export async function seedHistory(
 
   let orderCursor = 0;
   const pickEligibleOrder = () => {
-    const order = loadingEligible[orderCursor % loadingEligible.length];
+    const order = at(loadingEligible, orderCursor % loadingEligible.length, 'loading-eligible order');
     orderCursor++;
     return order;
   };
@@ -133,7 +138,7 @@ export async function seedHistory(
   for (const [week, count] of weekTargets) {
     for (let i = 0; i < count; i++) {
       const order = pickEligibleOrder();
-      const day = week <= 6 ? i % 5 : i % 7; // weeks 1..6: stay clear of the 30-day boundary
+      const day = week <= 6 ? i % 4 : i % 7; // weeks 1..6: stay clear of the 30-day boundary
       const hour = 9 + (i % 6);
       await tx.operation.create({
         data: {

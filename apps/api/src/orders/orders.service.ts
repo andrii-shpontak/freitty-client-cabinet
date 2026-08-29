@@ -170,15 +170,27 @@ export class OrdersService {
     return rows.map(mapListRow);
   }
 
-  async getOrderDetail(number: string): Promise<OrderDetailDto> {
-    const row = await this.prisma.order.findUnique({ where: { number }, include: detailInclude });
-    if (!row) throw new NotFoundException(`Order ${number} not found`);
-    return mapDetailRow(row);
+  /**
+   * Order numbers are unique across the whole table, so a number on its own addresses any
+   * company's order — the tenant scope has to come from the caller's token. Someone else's
+   * order raises NotFound rather than Forbidden, which would confirm the number exists.
+   */
+  private async findOrderScoped<I extends Prisma.OrderInclude | undefined = undefined>(
+    number: string,
+    companyId: string,
+    include?: I,
+  ): Promise<Prisma.OrderGetPayload<{ include: I }>> {
+    const order = await this.prisma.order.findFirst({ where: { number, companyId }, include });
+    if (!order) throw new NotFoundException(`Order ${number} not found`);
+    return order as Prisma.OrderGetPayload<{ include: I }>;
   }
 
-  async getTimeline(number: string): Promise<OrderTimelineEntryDto[]> {
-    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
-    if (!order) throw new NotFoundException(`Order ${number} not found`);
+  async getOrderDetail(number: string, companyId: string): Promise<OrderDetailDto> {
+    return mapDetailRow(await this.findOrderScoped(number, companyId, detailInclude));
+  }
+
+  async getTimeline(number: string, companyId: string): Promise<OrderTimelineEntryDto[]> {
+    const order = await this.findOrderScoped(number, companyId);
 
     const events = await this.prisma.orderEvent.findMany({
       where: { orderId: order.id },
@@ -258,8 +270,7 @@ export class OrdersService {
   }
 
   async updateOrder(number: string, input: UpdateOrderInput, user: AuthenticatedUser): Promise<OrderDetailDto> {
-    const existing = await this.prisma.order.findUnique({ where: { number } });
-    if (!existing) throw new NotFoundException(`Order ${number} not found`);
+    const existing = await this.findOrderScoped(number, user.companyId);
     if (existing.status !== OrderStatus.DRAFT) throw new ConflictException('Only draft orders can be edited');
 
     let hubId: string | undefined;
@@ -310,12 +321,11 @@ export class OrdersService {
       }
     });
 
-    return this.getOrderDetail(number);
+    return this.getOrderDetail(number, user.companyId);
   }
 
   async submitOrder(number: string, user: AuthenticatedUser): Promise<OrderDetailDto> {
-    const existing = await this.prisma.order.findUnique({ where: { number } });
-    if (!existing) throw new NotFoundException(`Order ${number} not found`);
+    const existing = await this.findOrderScoped(number, user.companyId);
     if (existing.status !== OrderStatus.DRAFT) throw new ConflictException('Only draft orders can be submitted');
 
     const submittedNumber = await this.prisma.$transaction(async (tx) => {
@@ -332,12 +342,11 @@ export class OrdersService {
       return nextNumber;
     });
 
-    return this.getOrderDetail(submittedNumber);
+    return this.getOrderDetail(submittedNumber, user.companyId);
   }
 
-  async getComments(number: string): Promise<CommentDto[]> {
-    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
-    if (!order) throw new NotFoundException(`Order ${number} not found`);
+  async getComments(number: string, companyId: string): Promise<CommentDto[]> {
+    const order = await this.findOrderScoped(number, companyId);
 
     const comments = await this.prisma.comment.findMany({
       where: { orderId: order.id },
@@ -348,8 +357,7 @@ export class OrdersService {
   }
 
   async addComment(number: string, input: CreateCommentInput, user: AuthenticatedUser): Promise<CommentDto> {
-    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
-    if (!order) throw new NotFoundException(`Order ${number} not found`);
+    const order = await this.findOrderScoped(number, user.companyId);
 
     const comment = await this.prisma.$transaction(async (tx) => {
       const created = await tx.comment.create({
@@ -372,8 +380,7 @@ export class OrdersService {
   }
 
   async addOperation(number: string, input: CreateOperationInput, user: AuthenticatedUser): Promise<OrderDetailDto> {
-    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
-    if (!order) throw new NotFoundException(`Order ${number} not found`);
+    const order = await this.findOrderScoped(number, user.companyId);
 
     const appliedAt = input.appliedAt ? new Date(input.appliedAt) : new Date();
 
@@ -406,12 +413,11 @@ export class OrdersService {
       });
     });
 
-    return this.getOrderDetail(number);
+    return this.getOrderDetail(number, user.companyId);
   }
 
-  async addSupply(number: string, input: CreateSupplyInput): Promise<OrderDetailDto> {
-    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true } });
-    if (!order) throw new NotFoundException(`Order ${number} not found`);
+  async addSupply(number: string, input: CreateSupplyInput, companyId: string): Promise<OrderDetailDto> {
+    const order = await this.findOrderScoped(number, companyId);
 
     await this.prisma.$transaction(async (tx) => {
       const last = await tx.supply.findFirst({
@@ -441,12 +447,11 @@ export class OrdersService {
       });
     });
 
-    return this.getOrderDetail(number);
+    return this.getOrderDetail(number, companyId);
   }
 
   async changeStatus(number: string, input: UpdateOrderStatusInput, user: AuthenticatedUser): Promise<OrderDetailDto> {
-    const existing = await this.prisma.order.findUnique({ where: { number } });
-    if (!existing) throw new NotFoundException(`Order ${number} not found`);
+    const existing = await this.findOrderScoped(number, user.companyId);
 
     const transition = checkTransition(existing.type, existing.status, input.status);
     if (!transition.ok) throw new BadRequestException(transition.reason);
@@ -477,7 +482,7 @@ export class OrdersService {
       return nextNumber;
     });
 
-    return this.getOrderDetail(resultingNumber);
+    return this.getOrderDetail(resultingNumber, user.companyId);
   }
 
   /**
@@ -507,9 +512,8 @@ export class OrdersService {
     return { columns };
   }
 
-  async createShareLink(number: string): Promise<ShareLinkDto> {
-    const order = await this.prisma.order.findUnique({ where: { number }, select: { id: true, number: true } });
-    if (!order) throw new NotFoundException(`Order ${number} not found`);
+  async createShareLink(number: string, companyId: string): Promise<ShareLinkDto> {
+    const order = await this.findOrderScoped(number, companyId);
 
     const token = signShareToken(this.jwtService, this.jwtSecret(), order.number, order.id);
     const url = `${this.webOrigin()}/share/${token}`;
@@ -535,9 +539,8 @@ export class OrdersService {
     return toSharedOrderDto({ order, hub: order.hub, carrier: order.carrier, subOrders: order.subOrders });
   }
 
-  async buildBol(number: string): Promise<BolPdfResult> {
-    const row = await this.prisma.order.findUnique({ where: { number }, include: detailInclude });
-    if (!row) throw new NotFoundException(`Order ${number} not found`);
+  async buildBol(number: string, companyId: string): Promise<BolPdfResult> {
+    const row = await this.findOrderScoped(number, companyId, detailInclude);
 
     const bytes = await buildBolPdf(mapDetailRow(row), row.hub.address);
     return { filename: `bol-${row.number}.pdf`, bytes };

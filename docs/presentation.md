@@ -76,11 +76,29 @@ Real auth, verified server-side.
 
 Roles (`ADMIN` / `DISPATCHER`) come from our database, never from the Google profile.
 
-**One honest caveat.** No Google OAuth client ID was available for this environment, so the
-API also exposes `POST /auth/dev-login`, which issues the same token pair for a seeded user.
-It is gated behind `AUTH_DEV_LOGIN_ENABLED` and returns 404 when that flag is off. The
-Google path is fully implemented and is the production path; the flag exists so the demo is
-reachable without provisioning OAuth credentials.
+**One honest caveat, stated plainly rather than left to be found.** No Google OAuth client
+ID was available for this environment, so the API also exposes `POST /auth/dev-login`, which
+issues the same token pair for a seeded user. It is gated behind `AUTH_DEV_LOGIN_ENABLED` and
+returns 404 when that flag is off.
+
+**On the demo deployment that flag is ON, and that means the demo has no real front door:
+anyone who knows a seeded address — they are printed on the login screen — can sign in as
+that user, `ADMIN` included. There is no password and no second factor, because there is no
+password to check.** That is a deliberate trade: the alternative was a deployed link nobody
+could get past. It is scoped to demo data in a demo database, so the blast radius is a
+throwaway dataset.
+
+What makes it acceptable is that it is a flag and not a hole in the design:
+
+- Set `AUTH_DEV_LOGIN_ENABLED=false` and the route returns 404 — Google becomes the only way in.
+- Nothing else depends on it. Sessions, refresh rotation, guards and roles are the same code
+  on both paths; dev-login only skips the identity proof, then hands off to the same issuer.
+- Roles still come from our database, so signing in as a `DISPATCHER` really is restricted —
+  the RBAC in §7 is not bypassed by the flag.
+
+If this had to ship as-is, the honest minimum would be: the flag off in production by
+configuration that a deploy cannot override, and the route compiled out of the production
+build rather than merely gated at runtime.
 
 ## 5. The seed is where the honesty lives
 

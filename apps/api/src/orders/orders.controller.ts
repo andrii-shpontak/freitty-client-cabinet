@@ -173,8 +173,11 @@ export class OrdersController {
     description: 'The order with its sub-orders, operations, supplies and photos.',
   })
   @ApiOrderNotFound()
-  async detail(@Param('number') number: string): Promise<OrderDetailDto> {
-    return this.ordersService.getOrderDetail(number);
+  async detail(
+    @Param('number') number: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<OrderDetailDto> {
+    return this.ordersService.getOrderDetail(number, user.companyId);
   }
 
   @Get(':number/timeline')
@@ -187,8 +190,11 @@ export class OrdersController {
     description: 'Events, newest first.',
   })
   @ApiOrderNotFound()
-  async timeline(@Param('number') number: string): Promise<OrderTimelineEntryDto[]> {
-    return this.ordersService.getTimeline(number);
+  async timeline(
+    @Param('number') number: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<OrderTimelineEntryDto[]> {
+    return this.ordersService.getTimeline(number, user.companyId);
   }
 
   @Get(':number/comments')
@@ -201,8 +207,11 @@ export class OrdersController {
     description: 'Comments, oldest first.',
   })
   @ApiOrderNotFound()
-  async comments(@Param('number') number: string): Promise<CommentDto[]> {
-    return this.ordersService.getComments(number);
+  async comments(
+    @Param('number') number: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<CommentDto[]> {
+    return this.ordersService.getComments(number, user.companyId);
   }
 
   @Get(':number/bol.pdf')
@@ -215,8 +224,12 @@ export class OrdersController {
     content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
   })
   @ApiOrderNotFound()
-  async bolPdf(@Param('number') number: string, @Res() reply: FastifyReply): Promise<void> {
-    const { filename, bytes } = await this.ordersService.buildBol(number);
+  async bolPdf(
+    @Param('number') number: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const { filename, bytes } = await this.ordersService.buildBol(number, user.companyId);
     reply
       .header('Content-Type', 'application/pdf')
       .header('Content-Disposition', `attachment; filename="${filename}"`)
@@ -335,8 +348,9 @@ export class OrdersController {
   async addSupply(
     @Param('number') number: string,
     @Body(new ZodValidationPipe(createSupplyInputSchema)) body: CreateSupplyInput,
+    @CurrentUser() user: AuthenticatedUser,
   ): Promise<OrderDetailDto> {
-    return this.ordersService.addSupply(number, body);
+    return this.ordersService.addSupply(number, body, user.companyId);
   }
 
   // Not @Roles-gated: a dispatcher may make exactly one transition (DRAFT -> READY), which is
@@ -378,7 +392,10 @@ export class OrdersController {
     description: 'Share URL, QR code and expiry.',
   })
   @ApiOrderNotFound()
-  async share(@Param('number') number: string): Promise<ShareLinkDto> {
-    return this.ordersService.createShareLink(number);
+  async share(
+    @Param('number') number: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ShareLinkDto> {
+    return this.ordersService.createShareLink(number, user.companyId);
   }
 }

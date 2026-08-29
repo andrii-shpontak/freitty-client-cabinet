@@ -3,7 +3,12 @@
 // to the generators — or a stale date anchor — fails the seed loudly instead
 // of shipping wrong numbers.
 import type { Prisma } from '@prisma/client';
-import { DAY_MS, SEED_NOW, weekNumberForDate } from './constants';
+import {
+  buildBucketWindows,
+  buildMonthComparisonWindows,
+  type BucketWindow,
+} from '../../src/dashboard/activity-bucket.util';
+import { DAY_MS, SEED_NOW } from './constants';
 
 const ACTIVE_STATUSES = ['READY', 'IN_PROGRESS', 'CONSOLIDATED', 'IN_TRANSIT', 'DECONSOLIDATED'] as const;
 
@@ -17,6 +22,18 @@ function assertAtLeast(label: string, actual: number, minimum: number) {
   if (actual < minimum) {
     throw new Error(`[seed] invariant failed: ${label} = ${actual}, expected >= ${minimum}`);
   }
+}
+
+function within(date: Date, window: BucketWindow): boolean {
+  return date >= window.start && date < window.end;
+}
+
+function countWithin(dates: Date[], window: BucketWindow): number {
+  return dates.filter((date) => within(date, window)).length;
+}
+
+function sumWithin(payments: { amountCents: number; paidAt: Date }[], window: BucketWindow): number {
+  return payments.reduce((sum, payment) => (within(payment.paidAt, window) ? sum + payment.amountCents : sum), 0);
 }
 
 // Every attachment has to be a self-contained image: the demo has no upload
@@ -201,59 +218,50 @@ export async function assertSeedInvariants(tx: Prisma.TransactionClient) {
   });
   assertEqual('Completed (30d) — LOADING operations in last 30 days', completedLoads30d, 24);
 
-  // Activity chart: every CW bucket must have at least one LOADING operation
-  // (no empty bars), and the trailing-4-weeks vs previous-4-weeks LOADING
-  // count is the "completed" growth delta shown alongside the chart.
-  const loadingOps = await tx.operation.findMany({
-    where: { kind: 'LOADING' },
-    select: { appliedAt: true },
-  });
-  const weekLoadingCounts = new Map<number, number>();
-  for (let w = 1; w <= 10; w++) weekLoadingCounts.set(w, 0);
-  for (const op of loadingOps) {
-    const week = weekNumberForDate(op.appliedAt);
-    if (week !== null) weekLoadingCounts.set(week, (weekLoadingCounts.get(week) ?? 0) + 1);
-  }
-  for (let w = 1; w <= 10; w++) {
-    const count = weekLoadingCounts.get(w) ?? 0;
+  // Activity chart: every CW bucket must have at least one LOADING operation (no empty
+  // bars), and the trailing-4-weeks vs previous-4-weeks counts are the growth delta shown
+  // beside it. Both are measured through the dashboard's own window builders — the same
+  // calls DashboardService.getActivity makes — so a green seed means these numbers are the
+  // numbers on the screen. Why the seed must not keep a week grid of its own: constants.ts.
+  const cwWindows = buildBucketWindows('CW', SEED_NOW);
+  const { recent, previous } = buildMonthComparisonWindows(SEED_NOW);
+
+  const loadingDates = (
+    await tx.operation.findMany({ where: { kind: 'LOADING' }, select: { appliedAt: true } })
+  ).map((op) => op.appliedAt);
+
+  const weekLoadingCounts = cwWindows.map((window) => countWithin(loadingDates, window));
+  weekLoadingCounts.forEach((count, index) => {
     if (count < 1) {
       throw new Error(
-        `[seed] invariant failed: CW bucket W${w} has ${count} LOADING operations, expected >=1`,
+        `[seed] invariant failed: CW bucket W${index + 1} has ${count} LOADING operations, expected >=1`,
       );
     }
-  }
+  });
 
-  const trailing4wLoads = [7, 8, 9, 10].reduce((sum, w) => sum + (weekLoadingCounts.get(w) ?? 0), 0);
-  const previous4wLoads = [3, 4, 5, 6].reduce((sum, w) => sum + (weekLoadingCounts.get(w) ?? 0), 0);
+  // Both comparison windows are 28 days ending on the same midnight the buckets do, so
+  // they are exactly W7..W10 against W3..W6 — history.ts sets those per-week targets and
+  // explains why 24 against 20 is the honest figure rather than the spec's +18%.
+  const trailing4wLoads = countWithin(loadingDates, recent);
+  const previous4wLoads = countWithin(loadingDates, previous);
   assertEqual('trailing-4-weeks LOADING count', trailing4wLoads, 24);
-  // Not forced to exactly +18% — 24 vs an integer previous-4-weeks count
-  // cannot land there exactly. 20 is the closest achievable (+20.0%; the
-  // next integer, 21, gives +14.3%, further from the target). Asserted at
-  // this real, deterministic value rather than a fudged one.
   assertEqual('previous-4-weeks LOADING count', previous4wLoads, 20);
   const completedGrowthPct = (trailing4wLoads / previous4wLoads - 1) * 100;
 
-  // Spend trend: W7 is the single peak week, and (W7..W10) is ~+18% over
-  // (W3..W6) — see generated-orders.ts for the per-order amount design.
+  // Spend trend: W7 is the single peak week, and the trailing 4 weeks are ~+18% over the
+  // 4 before — see generated-orders.ts for the per-order amount design.
   const payments = await tx.payment.findMany({ select: { amountCents: true, paidAt: true } });
-  const weekTotals = new Map<number, number>();
-  for (let w = 1; w <= 10; w++) weekTotals.set(w, 0);
-  for (const payment of payments) {
-    const week = weekNumberForDate(payment.paidAt);
-    if (week !== null) weekTotals.set(week, (weekTotals.get(week) ?? 0) + payment.amountCents);
-  }
+  const weekSpend = cwWindows.map((window) => sumWithin(payments, window));
 
-  const maxSpend = Math.max(...weekTotals.values());
-  const peakWeeks = [...weekTotals.entries()].filter(([, spend]) => spend === maxSpend).map(([w]) => w);
+  const maxSpend = Math.max(...weekSpend);
+  const peakWeeks = weekSpend.flatMap((spend, index) => (spend === maxSpend ? [index + 1] : []));
   if (peakWeeks.length !== 1 || peakWeeks[0] !== 7) {
     throw new Error(
-      `[seed] invariant failed: peak spend week = [${peakWeeks.join(',')}], expected exactly [7] — weekly totals: ${JSON.stringify([...weekTotals.entries()])}`,
+      `[seed] invariant failed: peak spend week = [${peakWeeks.join(',')}], expected exactly [7] — weekly totals: ${JSON.stringify(weekSpend)}`,
     );
   }
 
-  const previousMonthSpend = [3, 4, 5, 6].reduce((sum, w) => sum + (weekTotals.get(w) ?? 0), 0);
-  const thisMonthSpend = [7, 8, 9, 10].reduce((sum, w) => sum + (weekTotals.get(w) ?? 0), 0);
-  const spendGrowthPct = (thisMonthSpend / previousMonthSpend - 1) * 100;
+  const spendGrowthPct = (sumWithin(payments, recent) / sumWithin(payments, previous) - 1) * 100;
   if (Math.abs(spendGrowthPct - 18) > 1) {
     throw new Error(
       `[seed] invariant failed: spend growth vs previous month = ${spendGrowthPct.toFixed(1)}%, expected ~+18%`,
@@ -266,7 +274,7 @@ export async function assertSeedInvariants(tx: Prisma.TransactionClient) {
   // eslint-disable-next-line no-console
   console.log(
     `[seed] all invariants passed — Completed(30d)=${completedLoads30d}, ` +
-      `weekly LOADING counts=${JSON.stringify([...weekLoadingCounts.entries()])}, ` +
+      `weekly LOADING counts=${JSON.stringify(weekLoadingCounts)}, ` +
       `completed growth (trailing4w ${trailing4wLoads} vs previous4w ${previous4wLoads})=+${completedGrowthPct.toFixed(1)}%, ` +
       `peak spend week=W7 (${maxSpend}c), spend growth=+${spendGrowthPct.toFixed(1)}%, ` +
       `active within 7 days=${activeWithinTrailing7Days}, ` +

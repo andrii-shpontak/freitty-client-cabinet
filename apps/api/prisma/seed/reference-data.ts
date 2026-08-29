@@ -1,5 +1,5 @@
 // Company, hubs, carriers and users — spec §4 "Seed data".
-import type { Prisma, PrismaClient, UserRole } from '@prisma/client';
+import type { Prisma, UserRole } from '@prisma/client';
 
 export async function seedReferenceData(tx: Prisma.TransactionClient) {
   const company = await tx.company.create({
@@ -31,28 +31,28 @@ export async function seedReferenceData(tx: Prisma.TransactionClient) {
     data: { name: 'R-way Transport Inc.', phone: '+1 647 555 0199' },
   });
 
-  const userSeeds: { shortCode: string; name: string; role: UserRole }[] = [
-    { shortCode: 'U1', name: 'User 1', role: 'ADMIN' },
-    { shortCode: 'U2', name: 'User 2', role: 'DISPATCHER' },
-    { shortCode: 'U3', name: 'User 3', role: 'DISPATCHER' },
-    { shortCode: 'U4', name: 'User 4', role: 'DISPATCHER' },
-    { shortCode: 'U5', name: 'User 5', role: 'DISPATCHER' },
-    { shortCode: 'U6', name: 'User 6', role: 'DISPATCHER' },
-  ];
-
-  const users: Record<string, Awaited<ReturnType<typeof tx.user.create>>> = {};
-  for (let i = 0; i < userSeeds.length; i++) {
-    const u = userSeeds[i];
-    users[u.shortCode] = await tx.user.create({
+  // Spelled out one at a time, like the hubs and carriers above, rather than looped into a
+  // Record: callers reach for `users.U3` by name, and a keyed record would hand them a
+  // `User | undefined` for a short code the seed always creates.
+  const createUser = (index: number, shortCode: string, role: UserRole) =>
+    tx.user.create({
       data: {
-        email: `user${i + 1}@freitty.demo`,
-        name: u.name,
-        shortCode: u.shortCode,
-        role: u.role,
+        email: `user${index}@freitty.demo`,
+        name: `User ${index}`,
+        shortCode,
+        role,
         companyId: company.id,
       },
     });
-  }
+
+  const users = {
+    U1: await createUser(1, 'U1', 'ADMIN'),
+    U2: await createUser(2, 'U2', 'DISPATCHER'),
+    U3: await createUser(3, 'U3', 'DISPATCHER'),
+    U4: await createUser(4, 'U4', 'DISPATCHER'),
+    U5: await createUser(5, 'U5', 'DISPATCHER'),
+    U6: await createUser(6, 'U6', 'DISPATCHER'),
+  };
 
   return {
     company,

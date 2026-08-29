@@ -18,6 +18,11 @@ const GRANULARITY_OPTIONS: { key: ActivityGranularity; label: string }[] = [
 
 const AXIS_TICK = { fontSize: 9, fill: '#94A3B8' };
 
+// Matches --color-fc-green / --color-fc-accent in styles/index.css (and the
+// mockup's chart colors); recharts needs literal values, not var() refs.
+const CHART_COMPLETED_COLOR = '#16A34A';
+const CHART_SPEND_COLOR = '#ED1C2E';
+
 // What one bucket is called, per granularity. The summary line below reports a
 // "best bucket" and a "previous period", and naming both after weeks/months
 // regardless of the active chip produced "Best week: Aug 2026".
@@ -75,7 +80,14 @@ export function ActivityPanel() {
                   <CartesianGrid vertical={false} stroke="#F1F5F9" />
                   <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} />
                   <Tooltip formatter={(value) => [Number(value), 'Completed orders']} />
-                  <Bar dataKey="completedOrders" fill="#2E75B6" radius={[3, 3, 0, 0]} />
+                  {/* isAnimationActive=false: e2e screenshots capture the chart mid-entry
+                      animation otherwise, rendering a broken-looking result. */}
+                  <Bar
+                    dataKey="completedOrders"
+                    fill={CHART_COMPLETED_COLOR}
+                    radius={[3, 3, 0, 0]}
+                    isAnimationActive={false}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -91,8 +103,8 @@ export function ActivityPanel() {
                 <AreaChart data={data.buckets}>
                   <defs>
                     <linearGradient id="dashboard-spend-gradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2E75B6" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#2E75B6" stopOpacity={0} />
+                      <stop offset="5%" stopColor={CHART_SPEND_COLOR} stopOpacity={0.35} />
+                      <stop offset="95%" stopColor={CHART_SPEND_COLOR} stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="#F1F5F9" />
@@ -101,10 +113,11 @@ export function ActivityPanel() {
                   <Area
                     type="monotone"
                     dataKey="spendCents"
-                    stroke="#2E75B6"
+                    stroke={CHART_SPEND_COLOR}
                     strokeWidth={2}
                     fill="url(#dashboard-spend-gradient)"
-                    dot={{ r: 3, fill: '#2E75B6' }}
+                    dot={{ r: 3, fill: CHART_SPEND_COLOR }}
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>
