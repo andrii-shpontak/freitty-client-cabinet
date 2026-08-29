@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { OperationDto } from '@freitty/contracts';
+import { OperationKind, type OperationDto } from '@freitty/contracts';
 import { Badge } from '../../../../../components/ui/badge';
 import { Button } from '../../../../../components/ui/button';
 import { Table, type TableColumn } from '../../../../../components/ui/table';
@@ -17,7 +17,7 @@ const columns: TableColumn<OperationDto>[] = [
     key: 'kind',
     header: 'Operation',
     render: (op) =>
-      op.kind === 'DISPOSAL' ? (
+      op.kind === OperationKind.DISPOSAL ? (
         <Badge variant="alert">{OPERATION_KIND_LABELS[op.kind]}</Badge>
       ) : (
         <span>
@@ -32,7 +32,7 @@ const columns: TableColumn<OperationDto>[] = [
     header: 'Q-ty',
     align: 'right',
     render: (op) => (
-      <span className={op.kind === 'DISPOSAL' ? 'font-semibold text-fc-red' : 'font-semibold text-fc-blue'}>
+      <span className={op.kind === OperationKind.DISPOSAL ? 'font-semibold text-fc-red' : 'font-semibold text-fc-blue'}>
         {op.qty}
       </span>
     ),

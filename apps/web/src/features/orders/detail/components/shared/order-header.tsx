@@ -1,4 +1,4 @@
-import type { OrderDetailDto } from '@freitty/contracts';
+import { OrderFlag, OrderStatus, UserRole, type OrderDetailDto } from '@freitty/contracts';
 import { Badge, type BadgeVariant } from '../../../../../components/ui/badge';
 import { typeBadge } from '../../../../../lib/order-display';
 
@@ -10,7 +10,7 @@ interface OrderHeaderProps {
 // such flag) — derived from status: goods are physically at the hub for every status
 // except IN_TRANSIT, which gets its own badge.
 function stockBadge(order: OrderDetailDto): { variant: BadgeVariant; label: string } {
-  return order.status === 'IN_TRANSIT'
+  return order.status === OrderStatus.IN_TRANSIT
     ? { variant: 'prog', label: '● In Transit' }
     : { variant: 'new', label: '● On Stock' };
 }
@@ -42,10 +42,12 @@ export function OrderHeader({ order }: OrderHeaderProps) {
         </span>
         {order.createdBy.name}
         <span className="rounded bg-fc-badge-prog-bg px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-fc-badge-prog-text">
-          {order.createdBy.role === 'ADMIN' ? 'ADMIN' : 'DISP'}
+          {order.createdBy.role === UserRole.ADMIN ? 'ADMIN' : 'DISP'}
         </span>
       </span>
-      {order.flags.includes('QTY_DELTA') && <Badge variant="warn">⚠ Actual ≠ Expected</Badge>}
+      {order.flags.includes(OrderFlag.QTY_DELTA) && (
+        <Badge variant="warn">⚠ Actual ≠ Expected</Badge>
+      )}
     </div>
   );
 }

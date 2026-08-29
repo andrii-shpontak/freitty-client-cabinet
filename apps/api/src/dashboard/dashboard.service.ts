@@ -1,10 +1,23 @@
 import { Injectable } from '@nestjs/common';
-import type { ActivityGranularity, DashboardActivityDto, DashboardSummaryDto } from '@freitty/contracts';
+import {
+  OperationKind,
+  OrderFlag,
+  OrderStatus,
+  type ActivityGranularity,
+  type DashboardActivityDto,
+  type DashboardSummaryDto,
+} from '@freitty/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildBucketWindows, buildMonthComparisonWindows, type BucketWindow } from './activity-bucket.util';
 
 // In-flight order statuses — everything between intake (DRAFT) and closure (CLOSED).
-const ACTIVE_STATUSES = ['READY', 'IN_PROGRESS', 'CONSOLIDATED', 'IN_TRANSIT', 'DECONSOLIDATED'] as const;
+const ACTIVE_STATUSES = [
+  OrderStatus.READY,
+  OrderStatus.IN_PROGRESS,
+  OrderStatus.CONSOLIDATED,
+  OrderStatus.IN_TRANSIT,
+  OrderStatus.DECONSOLIDATED,
+] as const;
 
 interface BucketAggregate {
   idx: number;
@@ -32,14 +45,14 @@ export class DashboardService {
         this.prisma.operation.count({
           where: {
             order: { companyId },
-            kind: 'LOADING',
+            kind: OperationKind.LOADING,
             appliedAt: { gte: this.daysAgo(referenceNow, periodDays) },
           },
         }),
         this.prisma.operation.count({
           where: {
             order: { companyId },
-            kind: 'LOADING',
+            kind: OperationKind.LOADING,
             appliedAt: {
               gte: this.daysAgo(referenceNow, periodDays * 2),
               lt: this.daysAgo(referenceNow, periodDays),
@@ -47,10 +60,10 @@ export class DashboardService {
           },
         }),
         this.prisma.order.count({
-          where: { companyId, status: { in: [...ACTIVE_STATUSES] }, flags: { has: 'AWAITING_ACTION' } },
+          where: { companyId, status: { in: [...ACTIVE_STATUSES] }, flags: { has: OrderFlag.AWAITING_ACTION } },
         }),
         this.prisma.order.findMany({
-          where: { companyId, status: { in: [...ACTIVE_STATUSES] }, flags: { has: 'MISSING_PHOTO' } },
+          where: { companyId, status: { in: [...ACTIVE_STATUSES] }, flags: { has: OrderFlag.MISSING_PHOTO } },
           select: { number: true },
         }),
       ]);

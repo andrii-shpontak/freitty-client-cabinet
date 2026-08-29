@@ -1,8 +1,21 @@
 import type { Prisma } from '@prisma/client';
-import type { OrderListQuery, OrderTab, PipelineQuery, TabCounts } from '@freitty/contracts';
+import {
+  OrderFlag,
+  OrderStatus,
+  OrderType,
+  type OrderListQuery,
+  type OrderTab,
+  type PipelineQuery,
+  type TabCounts,
+} from '@freitty/contracts';
 import type { PrismaService } from '../prisma/prisma.service';
 
-const IN_FLIGHT_STATUSES = ['IN_PROGRESS', 'CONSOLIDATED', 'IN_TRANSIT', 'DECONSOLIDATED'] as const;
+const IN_FLIGHT_STATUSES = [
+  OrderStatus.IN_PROGRESS,
+  OrderStatus.CONSOLIDATED,
+  OrderStatus.IN_TRANSIT,
+  OrderStatus.DECONSOLIDATED,
+] as const;
 
 function startOfUtcDay(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -37,7 +50,7 @@ function dateRangeWhere(dateRange: OrderListQuery['dateRange'], now: Date): Pris
 }
 
 function statusWhere(status: OrderListQuery['status']): Prisma.OrderWhereInput | undefined {
-  if (status === 'NEW') return { status: 'READY' };
+  if (status === 'NEW') return { status: OrderStatus.READY };
   if (status === 'IN_PROGRESS') return { status: { in: [...IN_FLIGHT_STATUSES] } };
   return undefined;
 }
@@ -76,13 +89,13 @@ export function buildCommonWhere(query: PipelineQuery, companyId: string, now = 
 export function tabWhere(tab: OrderTab): Prisma.OrderWhereInput | undefined {
   switch (tab) {
     case 'drafts':
-      return { status: 'DRAFT' };
+      return { status: OrderStatus.DRAFT };
     case 'alerts':
-      return { status: { not: 'DRAFT' }, flags: { has: 'MISSING_PHOTO' } };
+      return { status: { not: OrderStatus.DRAFT }, flags: { has: OrderFlag.MISSING_PHOTO } };
     case 'crossDock':
-      return { status: { not: 'DRAFT' }, NOT: { flags: { has: 'MISSING_PHOTO' } }, type: 'CROSS_DOCK' };
+      return { status: { not: OrderStatus.DRAFT }, NOT: { flags: { has: OrderFlag.MISSING_PHOTO } }, type: OrderType.CROSS_DOCK };
     case 'consolidation':
-      return { status: { not: 'DRAFT' }, NOT: { flags: { has: 'MISSING_PHOTO' } }, type: 'CONSOLIDATION' };
+      return { status: { not: OrderStatus.DRAFT }, NOT: { flags: { has: OrderFlag.MISSING_PHOTO } }, type: OrderType.CONSOLIDATION };
     case 'all':
     default:
       return undefined;

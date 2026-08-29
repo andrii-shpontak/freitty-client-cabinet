@@ -1,8 +1,8 @@
-import type { ServiceType, UserRole } from '@freitty/contracts';
+import { UserRole, type ServiceType } from '@freitty/contracts';
 import { SERVICE_LABELS } from '../../../lib/domain-labels';
 
 export function roleLabel(role: UserRole): string {
-  return role === 'ADMIN' ? 'Admin' : 'Dispatcher';
+  return role === UserRole.ADMIN ? 'Admin' : 'Dispatcher';
 }
 
 export function serviceLabel(service: ServiceType): string {

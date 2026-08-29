@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import {
   OPERATION_KINDS,
+  OperationKind,
   UNIT_TYPES,
+  UnitType,
   createOperationInputSchema,
-  type OperationKind,
-  type UnitType,
 } from '@freitty/contracts';
 import { Button } from '../../../../../components/ui/button';
 import { Spinner } from '../../../../../components/ui/spinner';
@@ -30,7 +30,14 @@ interface OperationFormState {
 }
 
 function emptyForm(): OperationFormState {
-  return { kind: 'UNLOADING', trailer: '', qty: '', unitType: 'STANDARD', appliedAt: '', billable: false };
+  return {
+    kind: OperationKind.UNLOADING,
+    trailer: '',
+    qty: '',
+    unitType: UnitType.STANDARD,
+    appliedAt: '',
+    billable: false,
+  };
 }
 
 export function AddOperationModal({ orderNumber, open, onClose }: AddOperationModalProps) {

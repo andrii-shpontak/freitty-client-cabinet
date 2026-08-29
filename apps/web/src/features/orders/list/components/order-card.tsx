@@ -1,7 +1,7 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import type { OrderListItemDto } from '@freitty/contracts';
+import { OrderType, UserRole, type OrderListItemDto } from '@freitty/contracts';
 import { Badge } from '../../../../components/ui/badge';
 import { Card } from '../../../../components/ui/card';
 import { statusBadge, typeBadge, formatDate } from '../../../../lib/order-display';
@@ -13,7 +13,7 @@ export interface OrderCardProps {
 }
 
 function subtitle(order: OrderListItemDto): string {
-  if (order.type === 'CONSOLIDATION') {
+  if (order.type === OrderType.CONSOLIDATION) {
     return order.isDraft ? 'Consolidation · incomplete' : `Consolidation · ${order.subOrderCount} sub`;
   }
   const service = order.services[0];
@@ -107,7 +107,7 @@ export function OrderCard({ order }: OrderCardProps) {
                 </span>
                 {order.createdBy.name}
               </span>
-              <span>{order.createdBy.role === 'ADMIN' ? 'Admin' : 'Dispatcher'}</span>
+              <span>{order.createdBy.role === UserRole.ADMIN ? 'Admin' : 'Dispatcher'}</span>
             </div>
           )}
         </div>

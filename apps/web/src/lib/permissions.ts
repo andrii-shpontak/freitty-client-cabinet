@@ -1,4 +1,4 @@
-import type { UserDto } from '@freitty/contracts';
+import { UserRole, type UserDto } from '@freitty/contracts';
 
 export type PermittedAction = 'addSupply' | 'advanceStatus';
 
@@ -11,5 +11,5 @@ const ADMIN_ONLY_ACTIONS: readonly PermittedAction[] = ['addSupply', 'advanceSta
  */
 export function can(user: UserDto | null, action: PermittedAction): boolean {
   if (!user) return false;
-  return ADMIN_ONLY_ACTIONS.includes(action) ? user.role === 'ADMIN' : true;
+  return ADMIN_ONLY_ACTIONS.includes(action) ? user.role === UserRole.ADMIN : true;
 }

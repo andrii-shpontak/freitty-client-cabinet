@@ -1,4 +1,11 @@
-import { createOrderInputSchema, type CarrierDto, type CreateOrderInput, type OrderDetailDto } from '@freitty/contracts';
+import {
+  OrderType,
+  UnitType,
+  createOrderInputSchema,
+  type CarrierDto,
+  type CreateOrderInput,
+  type OrderDetailDto,
+} from '@freitty/contracts';
 import type { CarrierMode, FormErrors, OrderFormState, SubOrderRow } from './order-form-types';
 
 let localIdCounter = 0;
@@ -23,7 +30,7 @@ export function createEmptyFormState(): OrderFormState {
     trailerType: '',
     destination: '',
     declaredQty: '',
-    unitType: 'STANDARD',
+    unitType: UnitType.STANDARD,
     services: [],
     comment: '',
     subOrders: [emptySubOrderRow()],
@@ -70,11 +77,11 @@ export function buildCreateOrderPayload(form: OrderFormState, asDraft: boolean):
     destination: form.destination.trim() || undefined,
     declaredQty: parseNumber(form.declaredQty),
     unitType: form.unitType,
-    services: form.type === 'CROSS_DOCK' ? form.services : [],
+    services: form.type === OrderType.CROSS_DOCK ? form.services : [],
     comment: form.comment.trim() || undefined,
     asDraft,
     subOrders:
-      form.type === 'CONSOLIDATION'
+      form.type === OrderType.CONSOLIDATION
         ? form.subOrders.map((row) => ({ refN: row.refN.trim(), palletQty: parseNumber(row.palletQty) }))
         : undefined,
   };

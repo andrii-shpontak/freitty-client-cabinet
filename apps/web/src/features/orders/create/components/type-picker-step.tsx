@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import type { OrderType } from '@freitty/contracts';
+import { OrderType } from '@freitty/contracts';
 
 export interface TypePickerStepProps {
   onSelect: (type: OrderType) => void;
@@ -18,7 +18,7 @@ interface TypeCardDef {
 
 const CARDS: TypeCardDef[] = [
   {
-    type: 'CROSS_DOCK',
+    type: OrderType.CROSS_DOCK,
     icon: '⇄',
     title: 'Cross-Dock',
     description: 'One trailer in, one trailer out. Freight is transloaded, staged, or picked up without a hold in storage.',
@@ -28,7 +28,7 @@ const CARDS: TypeCardDef[] = [
     ctaBg: 'bg-fc-blue-dark',
   },
   {
-    type: 'CONSOLIDATION',
+    type: OrderType.CONSOLIDATION,
     icon: '⛁',
     title: 'Consolidation',
     description: 'Multiple sub-orders combined into one master order, each with its own ref number and pallet count.',

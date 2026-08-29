@@ -1,4 +1,4 @@
-import type { OrderDetailDto, OrderFlag } from '@freitty/contracts';
+import { OrderFlag, type OrderDetailDto } from '@freitty/contracts';
 import { Badge } from '../../../../../components/ui/badge';
 
 interface SubOrderTreeProps {
@@ -7,11 +7,11 @@ interface SubOrderTreeProps {
 
 function flagLabel(flag: OrderFlag): string {
   switch (flag) {
-    case 'MISSING_PHOTO':
+    case OrderFlag.MISSING_PHOTO:
       return '⚠ Missing photo';
-    case 'QTY_DELTA':
+    case OrderFlag.QTY_DELTA:
       return '⚠ Qty delta';
-    case 'AWAITING_ACTION':
+    case OrderFlag.AWAITING_ACTION:
       return '⚠ Awaiting action';
   }
 }

@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { OrderListItemDto } from '@freitty/contracts';
+import { OrderFlag, OrderType, UserRole, type OrderListItemDto } from '@freitty/contracts';
 import { Badge } from '../../../components/ui/badge';
 import { Card } from '../../../components/ui/card';
 import { formatDate, statusBadge, typeBadge } from '../../../lib/order-display';
@@ -48,7 +48,7 @@ function RefN({ order }: { order: OrderListItemDto }) {
               <span className="font-mono font-extrabold text-fc-accent">{sub.refN}</span>
               <span className="whitespace-nowrap text-fc-muted">
                 {sub.palletQty} pallets
-                {sub.flags.includes('MISSING_PHOTO') && <em className="ml-1 text-fc-red">⚠ missing photo</em>}
+                {sub.flags.includes(OrderFlag.MISSING_PHOTO) && <em className="ml-1 text-fc-red">⚠ missing photo</em>}
               </span>
             </div>
           ))}
@@ -73,7 +73,7 @@ export function OrderSummaryCard({ order }: OrderSummaryCardProps) {
   const navigate = useNavigate();
   const type = typeBadge(order.type);
   const status = statusBadge(order.status, order.flags);
-  const isAlert = order.flags.includes('MISSING_PHOTO');
+  const isAlert = order.flags.includes(OrderFlag.MISSING_PHOTO);
 
   const openOrder = () => navigate(`/orders/${order.number}`);
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -108,7 +108,7 @@ export function OrderSummaryCard({ order }: OrderSummaryCardProps) {
   }
 
   const typeLine =
-    order.type === 'CONSOLIDATION'
+    order.type === OrderType.CONSOLIDATION
       ? `Consolidation · ${order.subOrderCount} sub-order${order.subOrderCount === 1 ? '' : 's'}`
       : `Cross-Dock${order.services[0] ? ` · ${serviceLabel(order.services[0])}` : ''}`;
 
@@ -142,7 +142,7 @@ export function OrderSummaryCard({ order }: OrderSummaryCardProps) {
             </span>
             <span
               className={
-                order.createdBy.role === 'ADMIN'
+                order.createdBy.role === UserRole.ADMIN
                   ? 'rounded bg-fc-badge-consol-bg px-1 py-px text-[9px] font-extrabold uppercase tracking-wide text-fc-badge-consol-text'
                   : 'rounded bg-fc-badge-prog-bg px-1 py-px text-[9px] font-extrabold uppercase tracking-wide text-fc-badge-prog-text'
               }

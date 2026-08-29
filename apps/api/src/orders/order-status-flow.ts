@@ -2,9 +2,9 @@ import {
   nextStatusInFlow,
   ORDER_STATUS_LABELS,
   STATUS_FLOW_BY_TYPE,
-  type OrderStatus,
-  type OrderType,
-  type UserRole,
+  OrderStatus,
+  OrderType,
+  UserRole,
 } from '@freitty/contracts';
 
 export function statusLabel(status: OrderStatus): string {
@@ -22,7 +22,7 @@ export function checkTransition(type: OrderType, current: OrderStatus, target: O
   if (!STATUS_FLOW_BY_TYPE[type].includes(target)) {
     return {
       ok: false,
-      reason: `${statusLabel(target)} does not apply to a ${type === 'CONSOLIDATION' ? 'consolidation' : 'cross-dock'} order`,
+      reason: `${statusLabel(target)} does not apply to a ${type === OrderType.CONSOLIDATION ? 'consolidation' : 'cross-dock'} order`,
     };
   }
 
@@ -41,6 +41,6 @@ export function checkTransition(type: OrderType, current: OrderStatus, target: O
 
 /** A dispatcher acts for the client, and a client may only hand a draft over as Ready. */
 export function canRoleTransition(role: UserRole, current: OrderStatus, target: OrderStatus): boolean {
-  if (role === 'ADMIN') return true;
-  return current === 'DRAFT' && target === 'READY';
+  if (role === UserRole.ADMIN) return true;
+  return current === OrderStatus.DRAFT && target === OrderStatus.READY;
 }

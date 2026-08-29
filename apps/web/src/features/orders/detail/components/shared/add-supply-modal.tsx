@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { SUPPLY_CATEGORIES, createSupplyInputSchema, type SupplyCategory } from '@freitty/contracts';
+import { SUPPLY_CATEGORIES, SupplyCategory, createSupplyInputSchema } from '@freitty/contracts';
 import { Button } from '../../../../../components/ui/button';
 import { Spinner } from '../../../../../components/ui/spinner';
 import { FormField, INPUT_CLASS } from '../../../create/components/form-field';
@@ -22,7 +22,7 @@ interface SupplyFormState {
 }
 
 function emptyForm(): SupplyFormState {
-  return { sku: '', category: 'SECUREMENT', qty: '', unitPrice: '' };
+  return { sku: '', category: SupplyCategory.SECUREMENT, qty: '', unitPrice: '' };
 }
 
 export function AddSupplyModal({ orderNumber, open, onClose }: AddSupplyModalProps) {

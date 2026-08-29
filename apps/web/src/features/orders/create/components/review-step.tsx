@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { CarrierDto, HubDto } from '@freitty/contracts';
+import { OrderType, type CarrierDto, type HubDto } from '@freitty/contracts';
 import { Button } from '../../../../components/ui/button';
 import { SERVICE_TYPE_LABELS, TRAILER_TYPE_LABELS, UNIT_TYPE_LABELS } from '../order-form-labels';
 import type { OrderFormState } from '../order-form-types';
@@ -53,16 +53,16 @@ export function ReviewStep({
       </div>
 
       <div className="rounded-[10px] border border-fc-border bg-white p-5">
-        <SummaryRow label="Order type" value={form.type === 'CONSOLIDATION' ? 'Consolidation' : 'Cross-Dock'} />
+        <SummaryRow label="Order type" value={form.type === OrderType.CONSOLIDATION ? 'Consolidation' : 'Cross-Dock'} />
         <SummaryRow label="Order number" value={orderNumberForPreview} />
         <SummaryRow label="Hub" value={hub ? `${hub.name} (${hub.province})` : '—'} />
-        {form.type === 'CROSS_DOCK' && <SummaryRow label="Ref N" value={form.refN || '—'} />}
+        {form.type === OrderType.CROSS_DOCK && <SummaryRow label="Ref N" value={form.refN || '—'} />}
         <SummaryRow label="Scheduled" value={form.scheduledAt ? new Date(form.scheduledAt).toLocaleString('en-US') : '—'} />
         <SummaryRow label="Carrier" value={carrierLabel} />
         <SummaryRow label="Trailer type" value={form.trailerType ? TRAILER_TYPE_LABELS[form.trailerType] : '—'} />
         <SummaryRow label="Destination" value={form.destination || '—'} />
         <SummaryRow label="Declared qty" value={form.declaredQty ? `${form.declaredQty} × ${UNIT_TYPE_LABELS[form.unitType]}` : '—'} />
-        {form.type === 'CROSS_DOCK' && (
+        {form.type === OrderType.CROSS_DOCK && (
           <SummaryRow
             label="Services"
             value={form.services.length > 0 ? form.services.map((s) => SERVICE_TYPE_LABELS[s]).join(', ') : '—'}
@@ -71,7 +71,7 @@ export function ReviewStep({
         <SummaryRow label="Comment" value={form.comment || '—'} />
       </div>
 
-      {form.type === 'CONSOLIDATION' && (
+      {form.type === OrderType.CONSOLIDATION && (
         <div className="rounded-[10px] border border-fc-border bg-white p-5">
           <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-fc-muted">
             Sub-orders ({form.subOrders.length})

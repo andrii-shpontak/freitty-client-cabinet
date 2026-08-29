@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { OrderType } from '@freitty/contracts';
 import { Spinner } from '../../../components/ui/spinner';
 import { EmptyState } from '../../../components/ui/empty-state';
 import { ErrorState } from '../../../components/ui/error-state';
@@ -48,5 +49,5 @@ export function OrderDetailPage() {
 
   if (!data) return null;
 
-  return data.type === 'CONSOLIDATION' ? <ConsolidationDetail order={data} /> : <CrossDockDetail order={data} />;
+  return data.type === OrderType.CONSOLIDATION ? <ConsolidationDetail order={data} /> : <CrossDockDetail order={data} />;
 }

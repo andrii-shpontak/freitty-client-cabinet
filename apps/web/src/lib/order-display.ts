@@ -1,4 +1,4 @@
-import type { OrderFlag, OrderStatus, OrderType, UnitType } from '@freitty/contracts';
+import { OrderFlag, OrderStatus, OrderType, UnitType } from '@freitty/contracts';
 import type { BadgeVariant } from '../components/ui/badge';
 
 export interface OrderBadgeInfo {
@@ -11,27 +11,27 @@ export interface OrderBadgeInfo {
  * always wins over the status-derived badge.
  */
 export function statusBadge(status: OrderStatus, flags: OrderFlag[] = []): OrderBadgeInfo {
-  if (flags.includes('MISSING_PHOTO')) {
+  if (flags.includes(OrderFlag.MISSING_PHOTO)) {
     return { variant: 'alert', label: 'Alert' };
   }
 
   switch (status) {
-    case 'DRAFT':
+    case OrderStatus.DRAFT:
       return { variant: 'done', label: 'Draft' };
-    case 'READY':
+    case OrderStatus.READY:
       return { variant: 'new', label: 'New' };
-    case 'IN_PROGRESS':
-    case 'CONSOLIDATED':
-    case 'IN_TRANSIT':
-    case 'DECONSOLIDATED':
+    case OrderStatus.IN_PROGRESS:
+    case OrderStatus.CONSOLIDATED:
+    case OrderStatus.IN_TRANSIT:
+    case OrderStatus.DECONSOLIDATED:
       return { variant: 'prog', label: 'In progress' };
-    case 'CLOSED':
+    case OrderStatus.CLOSED:
       return { variant: 'done', label: 'Completed' };
   }
 }
 
 export function typeBadge(type: OrderType): OrderBadgeInfo {
-  return type === 'CONSOLIDATION'
+  return type === OrderType.CONSOLIDATION
     ? { variant: 'consol', label: 'Consolidation' }
     : { variant: 'simple', label: 'Cross-Dock' };
 }
@@ -50,7 +50,7 @@ export function formatQty(
   unitType?: UnitType,
 ): string {
   if (typeof qtyOrBreakdown === 'number') {
-    const label = unitType === 'XL' ? 'XL' : 'Standard';
+    const label = unitType === UnitType.XL ? 'XL' : 'Standard';
     return `${qtyOrBreakdown} × ${label}`;
   }
 

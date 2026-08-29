@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import type { OrderDetailDto } from '@freitty/contracts';
+import { OrderType, type OrderDetailDto } from '@freitty/contracts';
 
 const PAGE_WIDTH = 612; // US Letter, the format a North American BOL is printed on.
 const PAGE_HEIGHT = 792;
@@ -82,7 +82,7 @@ export async function buildBolPdf(order: OrderDetailDto, hubAddress: string): Pr
     font: fonts.bold,
     color: INK,
   });
-  const typeLabel = order.type === 'CONSOLIDATION' ? 'Consolidation' : 'Cross-dock';
+  const typeLabel = order.type === OrderType.CONSOLIDATION ? 'Consolidation' : 'Cross-dock';
   const typeText = `${typeLabel} · ${order.status.replace(/_/g, ' ')}`;
   const typeWidth = fonts.regular.widthOfTextAtSize(typeText, 9);
   page.drawText(typeText, {
@@ -129,7 +129,7 @@ export async function buildBolPdf(order: OrderDetailDto, hubAddress: string): Pr
   drawRule(page, y);
   y -= 20;
 
-  if (order.type === 'CONSOLIDATION' && order.subOrders.length > 0) {
+  if (order.type === OrderType.CONSOLIDATION && order.subOrders.length > 0) {
     page.drawText('SUB-ORDERS', { x: MARGIN, y, size: 8, font: fonts.bold, color: MUTED });
     y -= 16;
 

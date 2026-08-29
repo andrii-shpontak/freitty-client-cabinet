@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { OrderType } from '@freitty/contracts';
+import { OrderType } from '@freitty/contracts';
 import { ApiError } from '../../../lib/api-client';
 import { ErrorState } from '../../../components/ui/error-state';
 import { Spinner } from '../../../components/ui/spinner';
@@ -50,8 +50,8 @@ export function NewOrderPage() {
     setForm((prev) => ({
       ...prev,
       type,
-      services: type === 'CROSS_DOCK' ? prev.services : [],
-      subOrders: type === 'CONSOLIDATION' && prev.subOrders.length === 0 ? [emptySubOrderRow()] : prev.subOrders,
+      services: type === OrderType.CROSS_DOCK ? prev.services : [],
+      subOrders: type === OrderType.CONSOLIDATION && prev.subOrders.length === 0 ? [emptySubOrderRow()] : prev.subOrders,
     }));
     setStep(2);
   };

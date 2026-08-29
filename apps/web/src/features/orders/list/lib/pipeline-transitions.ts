@@ -1,4 +1,4 @@
-import { nextStatusInFlow, type OrderListItemDto, type OrderStatus, type UserDto } from '@freitty/contracts';
+import { nextStatusInFlow, OrderStatus, type OrderListItemDto, type UserDto } from '@freitty/contracts';
 import { can } from '../../../../lib/permissions';
 
 /** The board only ever offers a forward move of exactly one step, and refusing a drag the
@@ -16,5 +16,5 @@ export function dropTargetStatus(order: OrderListItemDto, user: UserDto | null):
   const next = nextStatus(order);
   if (next === null) return null;
   if (can(user, 'advanceStatus')) return next;
-  return order.status === 'DRAFT' ? next : null;
+  return order.status === OrderStatus.DRAFT ? next : null;
 }

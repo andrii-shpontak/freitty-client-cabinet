@@ -1,5 +1,12 @@
-import type { CarrierDto, HubDto, ServiceType } from '@freitty/contracts';
-import { SERVICE_TYPES, TRAILER_TYPES, UNIT_TYPES } from '@freitty/contracts';
+import {
+  OrderType,
+  SERVICE_TYPES,
+  TRAILER_TYPES,
+  UNIT_TYPES,
+  type CarrierDto,
+  type HubDto,
+  type ServiceType,
+} from '@freitty/contracts';
 import { Button } from '../../../../components/ui/button';
 import { Chip } from '../../../../components/ui/chip';
 import { SERVICE_TYPE_LABELS, TRAILER_TYPE_LABELS, UNIT_TYPE_LABELS } from '../order-form-labels';
@@ -69,7 +76,7 @@ export function OrderFormStep({
             </select>
           </FormField>
 
-          <FormField label="Ref N" htmlFor="refN" error={errors.refN} required={form.type === 'CROSS_DOCK'}>
+          <FormField label="Ref N" htmlFor="refN" error={errors.refN} required={form.type === OrderType.CROSS_DOCK}>
             <input
               id="refN"
               value={form.refN}
@@ -195,7 +202,7 @@ export function OrderFormStep({
         </div>
       </section>
 
-      {form.type === 'CROSS_DOCK' && (
+      {form.type === OrderType.CROSS_DOCK && (
         <section>
           <h2 className={SECTION_TITLE_CLASS}>Services</h2>
           <div className="flex flex-wrap gap-2">
@@ -208,7 +215,7 @@ export function OrderFormStep({
         </section>
       )}
 
-      {form.type === 'CONSOLIDATION' && (
+      {form.type === OrderType.CONSOLIDATION && (
         <section>
           <h2 className={SECTION_TITLE_CLASS}>Sub-orders</h2>
           <SubOrdersField

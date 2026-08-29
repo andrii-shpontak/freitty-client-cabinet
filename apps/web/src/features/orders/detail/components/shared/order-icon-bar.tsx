@@ -1,4 +1,4 @@
-import type { OrderDetailDto } from '@freitty/contracts';
+import { OrderStatus, type OrderDetailDto } from '@freitty/contracts';
 import { Button } from '../../../../../components/ui/button';
 import { Spinner } from '../../../../../components/ui/spinner';
 
@@ -61,7 +61,7 @@ export function OrderIconBar({
         <StubButton
           label="✏️ Edit"
           title={
-            order.status === 'DRAFT'
+            order.status === OrderStatus.DRAFT
               ? 'Draft editing happens in the New Order wizard'
               : 'Editing is only available for draft orders'
           }

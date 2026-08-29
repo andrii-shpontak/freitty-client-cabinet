@@ -10,6 +10,9 @@ import { JwtService } from '@nestjs/jwt';
 import type { Prisma } from '@prisma/client';
 import {
   ORDER_STATUSES,
+  OrderEventKind,
+  OrderStatus,
+  OrderType,
   type CommentDto,
   type CreateCommentInput,
   type CreateOperationInput,
@@ -103,7 +106,7 @@ function mapDetailRow(row: OrderDetailRow): OrderDetailDto {
  */
 async function promoteDraftToReady(tx: Prisma.TransactionClient, orderId: string): Promise<string> {
   const nextNumber = await nextOrderNumber(tx);
-  await tx.order.update({ where: { id: orderId }, data: { status: 'READY', number: nextNumber } });
+  await tx.order.update({ where: { id: orderId }, data: { status: OrderStatus.READY, number: nextNumber } });
 
   const subOrders = await tx.subOrder.findMany({ where: { orderId }, orderBy: { sortIndex: 'asc' } });
   await Promise.all(
@@ -203,7 +206,7 @@ export class OrdersService {
       const order = await tx.order.create({
         data: {
           number,
-          status: isDraft ? 'DRAFT' : 'READY',
+          status: isDraft ? OrderStatus.DRAFT : OrderStatus.READY,
           type: input.type,
           hubId: hub.id,
           refN: input.refN,
@@ -221,7 +224,7 @@ export class OrdersService {
         },
       });
 
-      if (input.type === 'CONSOLIDATION' && input.subOrders) {
+      if (input.type === OrderType.CONSOLIDATION && input.subOrders) {
         await tx.subOrder.createMany({
           data: input.subOrders.map((subOrder, index) => ({
             orderId: order.id,
@@ -240,7 +243,7 @@ export class OrdersService {
       await tx.orderEvent.create({
         data: {
           orderId: order.id,
-          kind: 'CREATED',
+          kind: OrderEventKind.CREATED,
           label: `Order ${number} created`,
           occurredAt: new Date(),
           actorId: user.id,
@@ -257,7 +260,7 @@ export class OrdersService {
   async updateOrder(number: string, input: UpdateOrderInput, user: AuthenticatedUser): Promise<OrderDetailDto> {
     const existing = await this.prisma.order.findUnique({ where: { number } });
     if (!existing) throw new NotFoundException(`Order ${number} not found`);
-    if (existing.status !== 'DRAFT') throw new ConflictException('Only draft orders can be edited');
+    if (existing.status !== OrderStatus.DRAFT) throw new ConflictException('Only draft orders can be edited');
 
     let hubId: string | undefined;
     if (input.hubCode !== undefined) {
@@ -313,14 +316,14 @@ export class OrdersService {
   async submitOrder(number: string, user: AuthenticatedUser): Promise<OrderDetailDto> {
     const existing = await this.prisma.order.findUnique({ where: { number } });
     if (!existing) throw new NotFoundException(`Order ${number} not found`);
-    if (existing.status !== 'DRAFT') throw new ConflictException('Only draft orders can be submitted');
+    if (existing.status !== OrderStatus.DRAFT) throw new ConflictException('Only draft orders can be submitted');
 
     const submittedNumber = await this.prisma.$transaction(async (tx) => {
       const nextNumber = await promoteDraftToReady(tx, existing.id);
       await tx.orderEvent.create({
         data: {
           orderId: existing.id,
-          kind: 'SUBMITTED',
+          kind: OrderEventKind.SUBMITTED,
           label: `Order submitted as ${nextNumber}`,
           occurredAt: new Date(),
           actorId: user.id,
@@ -356,7 +359,7 @@ export class OrdersService {
       await tx.orderEvent.create({
         data: {
           orderId: order.id,
-          kind: 'NOTE_ADDED',
+          kind: OrderEventKind.NOTE_ADDED,
           label: `Comment added by ${created.user.shortCode}`,
           occurredAt: created.createdAt,
           actorId: user.id,
@@ -395,7 +398,7 @@ export class OrdersService {
       await tx.orderEvent.create({
         data: {
           orderId: order.id,
-          kind: 'OPERATION_ADDED',
+          kind: OrderEventKind.OPERATION_ADDED,
           label: `${input.kind} ${input.qty} recorded`,
           occurredAt: appliedAt,
           actorId: user.id,
@@ -452,12 +455,12 @@ export class OrdersService {
     // is told the move is illegal rather than that they lack the role for it.
     if (!canRoleTransition(user.role, existing.status, input.status)) {
       throw new ForbiddenException(
-        `Your role may only move an order from ${statusLabel('DRAFT')} to ${statusLabel('READY')}`,
+        `Your role may only move an order from ${statusLabel(OrderStatus.DRAFT)} to ${statusLabel(OrderStatus.READY)}`,
       );
     }
 
     const resultingNumber = await this.prisma.$transaction(async (tx) => {
-      const isDraftPromotion = existing.status === 'DRAFT' && input.status === 'READY';
+      const isDraftPromotion = existing.status === OrderStatus.DRAFT && input.status === OrderStatus.READY;
       const nextNumber = isDraftPromotion
         ? await promoteDraftToReady(tx, existing.id)
         : await tx.order.update({ where: { id: existing.id }, data: { status: input.status } }).then((o) => o.number);
@@ -465,7 +468,7 @@ export class OrdersService {
       await tx.orderEvent.create({
         data: {
           orderId: existing.id,
-          kind: 'STATUS_CHANGED',
+          kind: OrderEventKind.STATUS_CHANGED,
           label: `Status changed to ${statusLabel(input.status)}`,
           occurredAt: new Date(),
           actorId: user.id,

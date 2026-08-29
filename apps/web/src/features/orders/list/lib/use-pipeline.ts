@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  OrderDetailDto,
-  OrderListItemDto,
+import {
   OrderStatus,
-  PipelineQuery,
-  PipelineResponse,
-  UpdateOrderStatusInput,
+  type OrderDetailDto,
+  type OrderListItemDto,
+  type PipelineQuery,
+  type PipelineResponse,
+  type UpdateOrderStatusInput,
 } from '@freitty/contracts';
 import { apiFetch } from '../../../../lib/api-client';
 import { queryKeys } from '../../../../lib/query-keys';
@@ -43,7 +43,7 @@ function placeCard(data: PipelineResponse, previousNumber: string, card: OrderLi
 function moveCard(data: PipelineResponse, number: string, to: OrderStatus): PipelineResponse {
   const card = data.columns.flatMap((column) => column.orders).find((order) => order.number === number);
   if (!card) return data;
-  return placeCard(data, number, { ...card, status: to, isDraft: to === 'DRAFT' });
+  return placeCard(data, number, { ...card, status: to, isDraft: to === OrderStatus.DRAFT });
 }
 
 export interface MoveOrderVariables {

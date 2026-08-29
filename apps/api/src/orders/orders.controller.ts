@@ -22,6 +22,7 @@ import {
   updateOrderInputSchema,
   type UpdateOrderStatusInput,
   updateOrderStatusInputSchema,
+  UserRole,
 } from '@freitty/contracts';
 import type { FastifyReply } from 'fastify';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -141,7 +142,7 @@ export class OrdersController {
 
   // Supplies are billable, so only an admin may add one (contract RBAC table).
   @Post(':number/supplies')
-  @Roles('ADMIN')
+  @Roles(UserRole.ADMIN)
   async addSupply(
     @Param('number') number: string,
     @Body(new ZodValidationPipe(createSupplyInputSchema)) body: CreateSupplyInput,

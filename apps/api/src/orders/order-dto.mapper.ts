@@ -1,13 +1,14 @@
 import type { Carrier, Comment, Hub, Order, OrderEvent, SubOrder, User } from '@prisma/client';
-import type {
-  CommentDto,
-  OrderDetailDto,
-  OrderListItemDto,
-  OrderTimelineEntryDto,
-  SharedOrderDto,
-  SubOrderDto,
-  TrailerType,
+import {
+  OrderStatus,
   UnitType,
+  type CommentDto,
+  type OrderDetailDto,
+  type OrderListItemDto,
+  type OrderTimelineEntryDto,
+  type SharedOrderDto,
+  type SubOrderDto,
+  type TrailerType,
 } from '@freitty/contracts';
 
 // Fixed UI step labels shown on every order's detail page: the wire statuses
@@ -23,12 +24,12 @@ const TRAILER_LABELS: Record<TrailerType, string> = {
 };
 
 function unitLabel(unit: UnitType): string {
-  return unit === 'XL' ? 'XL' : 'Std';
+  return unit === UnitType.XL ? 'XL' : 'Std';
 }
 
 /** Derived UI label; see spec §4's order table for the exact strings this reproduces. */
 function formatQtyLabel(order: Order): string {
-  if (order.status === 'DRAFT' && order.declaredQty === 0) return '—';
+  if (order.status === OrderStatus.DRAFT && order.declaredQty === 0) return '—';
 
   if (order.actualQty != null && order.actualQty !== order.declaredQty) {
     return `decl ${order.declaredQty} / act ${order.actualQty}`;
@@ -110,7 +111,7 @@ export function toOrderListItemDto(input: ListMappingInput): OrderListItemDto {
     nextAction: order.nextAction ?? null,
     nextActionDueLabel: nextActionDueLabelOf(order),
     trailerSummary: trailerSummaryOf(order),
-    isDraft: order.status === 'DRAFT',
+    isDraft: order.status === OrderStatus.DRAFT,
     counts: { comments: commentCount, photos: photoCount },
   };
 }
