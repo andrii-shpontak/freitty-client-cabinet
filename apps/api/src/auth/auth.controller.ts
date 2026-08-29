@@ -1,4 +1,14 @@
-import { Body, Controller, HttpCode, HttpStatus, NotFoundException, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   type AuthResponse,
@@ -53,6 +63,7 @@ export class AuthController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<AuthResponse> {
+    this.assertTrustedOrigin(request);
     const result = await this.authService.refresh(this.getRefreshCookie(request));
     this.setRefreshCookie(reply, result.refreshToken);
     return result.response;
@@ -61,19 +72,45 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply): Promise<void> {
+    this.assertTrustedOrigin(request);
     const token = this.getRefreshCookie(request);
     if (token) await this.authService.logout(token);
-    reply.clearCookie(REFRESH_COOKIE_NAME, { path: '/' });
+    reply.clearCookie(REFRESH_COOKIE_NAME, this.refreshCookieOptions());
   }
 
   private setRefreshCookie(reply: FastifyReply, token: string): void {
     reply.setCookie(REFRESH_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: this.configService.get('NODE_ENV', { infer: true }) === 'production',
-      sameSite: 'lax',
-      path: '/',
+      ...this.refreshCookieOptions(),
       maxAge: this.configService.get('REFRESH_TTL_DAYS', { infer: true }) * 24 * 60 * 60,
     });
+  }
+
+  // clearCookie only removes a cookie whose name, path and SameSite match the one that was
+  // set, so logout has to build its attributes from the same place setRefreshCookie does.
+  private refreshCookieOptions() {
+    const sameSite = this.configService.get('COOKIE_SAMESITE', { infer: true });
+    return {
+      httpOnly: true,
+      // Browsers drop a SameSite=None cookie unless it is also Secure, whatever NODE_ENV says.
+      secure: sameSite === 'none' || this.configService.get('NODE_ENV', { infer: true }) === 'production',
+      sameSite,
+      path: '/',
+    };
+  }
+
+  // Replaces the CSRF protection SameSite=lax was giving refresh and logout, the only two
+  // routes the cookie alone authenticates: every other one needs a Bearer token no
+  // third-party site can set. A browser always sends Origin on a cross-site POST; curl and
+  // the test suite send none, hence the pass-through.
+  private assertTrustedOrigin(request: FastifyRequest): void {
+    if (this.configService.get('COOKIE_SAMESITE', { infer: true }) !== 'none') return;
+    const origin = request.headers.origin;
+    if (!origin) return;
+    const allowed = this.configService
+      .get('CORS_ORIGINS', { infer: true })
+      .split(',')
+      .map((entry) => entry.trim());
+    if (!allowed.includes(origin)) throw new ForbiddenException('Untrusted origin');
   }
 
   private getRefreshCookie(request: FastifyRequest): string | undefined {

@@ -31,6 +31,7 @@ describe('OrdersService (integration)', () => {
     AUTH_DEV_LOGIN_ENABLED: true,
     CORS_ORIGINS: 'http://localhost:5173',
     PUBLIC_WEB_ORIGIN: '',
+    COOKIE_SAMESITE: 'lax',
     NODE_ENV: 'test',
   } satisfies Env;
   const configService = new ConfigService<Env, true>(env);

@@ -70,7 +70,7 @@ Google-only.
 pnpm lint
 pnpm typecheck
 pnpm build
-pnpm test        # 116 unit tests — contracts 8, api 73, web 35
+pnpm test        # 122 unit tests — contracts 8, api 79, web 35
 ```
 
 Pass no worker flags: every package's own `test` script already runs vitest with
@@ -103,6 +103,12 @@ screen scrolls horizontally.
   rather than something that runs on each restart. Health check: `/api/v1/health`.
 - **Web** → Vercel (`apps/web/vercel.json`), with `VITE_API_URL` pointed at the
   Railway domain and that origin whitelisted in the API's `CORS_ORIGINS`.
+- A Vercel domain and a Railway one are **different sites**, so the refresh cookie needs
+  `COOKIE_SAMESITE=none` on the API — under the `lax` default the browser never sends it
+  cross-site and every silent refresh fails, ending each session at the next reload. `none`
+  implies `Secure`, makes `POST /auth/refresh` and `/auth/logout` check the `Origin` header
+  (they are the only routes the cookie alone authenticates), and refuses to boot on a
+  non-HTTPS `CORS_ORIGINS`. Keep `lax` when both halves share a domain.
 
 `VITE_API_URL` is inlined at build time, so changing it requires a **rebuild**, not a
 restart. Set `PUBLIC_WEB_ORIGIN` to the same public web origin: it is the base of every

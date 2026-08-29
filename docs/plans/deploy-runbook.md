@@ -109,6 +109,7 @@ https://github.com/<ORG>/<REPO>/compare/main...feat/client-cabinet?expand=1
 | `AUTH_DEV_LOGIN_ENABLED` | `true`                                 | вводимо явно                                                           | ні (але див. нижче) |
 | `CORS_ORIGINS`           | тимчасово `https://example.com`        | справжній домен Vercel підставимо в §5                                 | ні                  |
 | `PUBLIC_WEB_ORIGIN`      | тимчасово `https://example.com`        | той самий домен Vercel, підставимо в §5; база для share-лінків          | ні                  |
+| `COOKIE_SAMESITE`        | `none`                                 | домен Vercel і домен Railway — різні сайти, див. §3.3.1                | ні                  |
 | `NODE_ENV`               | `production`                           | вводимо явно                                                           | ні                  |
 | `SEED_ON_BOOT`           | `true` **лише на перший деплой**       | вводимо явно, потім видаляємо (§3.4)                                   | ні                  |
 
@@ -119,6 +120,38 @@ https://github.com/<ORG>/<REPO>/compare/main...feat/client-cabinet?expand=1
 
 `JWT_SECRET` — єдиний справжній секрет, який вводиться руками. Не комітити його в репозиторій,
 не класти в `.env.example`.
+
+### 3.3.1. Чому `COOKIE_SAMESITE=none` тут обовʼязковий
+
+`*.vercel.app` і `*.up.railway.app` — різні registrable-домени, тобто для браузера **різні
+сайти**. Refresh-токен живе в cookie з `SameSite`, а фронт ходить по нього через
+`fetch(..., { credentials: 'include' })` (`apps/web/src/lib/api-client.ts`). Під `lax`
+браузер таку cookie в cross-site запит **не кладе взагалі**: silent refresh на маунті
+завжди падає, після кожного F5 видно екран логіна, а через 15 хвилин (час життя
+access-токена) сесія обривається посеред перегляду.
+
+Локально проблеми немає — `localhost:5173` і `localhost:3001` це один сайт, тому дефолт
+у `.env.example` лишається `lax`.
+
+Що `none` за собою тягне і що з цим зроблено:
+
+- **Cookie стає `Secure` автоматично.** Браузери відкидають `SameSite=None` без `Secure`,
+  тому `secure` тепер виводиться з політики, а не лише з `NODE_ENV`
+  (`auth.controller.ts`). На Railway HTTPS є з коробки.
+- **Зникає CSRF-захист, який давав `lax`.** Він стосується рівно двох маршрутів —
+  `POST /auth/refresh` і `POST /auth/logout`: тільки їх автентифікує сама cookie, решта
+  API вимагає `Authorization: Bearer` (`common/guards/auth.guard.ts`), а такий заголовок
+  чужий сайт підставити не може. Ці два маршрути тепер звіряють заголовок `Origin` зі
+  списком `CORS_ORIGINS` і віддають `403` на чужий. Перевірка вмикається разом із `none`
+  і не заважає ні `curl`, ні тестам — вони `Origin` не шлють.
+- **`CORS_ORIGINS` стає периметром безпеки.** Тому при `COOKIE_SAMESITE=none` API **не
+  стартує**, якщо в списку є не-HTTPS запис або `*` (`config/env.schema.ts`): краще впасти
+  на деплої, ніж роздавати сесійну cookie кому завгодно. `http://localhost` лишається
+  винятком — браузери вважають loopback довіреним.
+
+Якщо колись фронт і API опиняться на одному домені (`app.example.com` +
+`api.example.com`) — повернути `lax`: це той самий сайт, cookie ходитиме, а CSRF-захист
+браузера повернеться безкоштовно.
 
 ### 3.4. Перший деплой і seed
 
