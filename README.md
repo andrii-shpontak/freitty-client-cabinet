@@ -74,7 +74,7 @@ Google as the only way in.
 pnpm lint
 pnpm typecheck
 pnpm build
-pnpm test        # 122 unit tests — contracts 8, api 79, web 35
+pnpm test        # 137 unit tests — contracts 8, api 92, web 37
 ```
 
 Pass no worker flags: every package's own `test` script already runs vitest with

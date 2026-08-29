@@ -1,6 +1,10 @@
 # Другий прохід — короткий звіт
 
-> Гілка `feat/client-cabinet`. Повний опис змін — `docs/plans/status.md` §2.5–§2.9 і §3 (пункти 9–11).
+> **Не найсвіжіший документ.** Після нього був третій прохід за зовнішнім code review —
+> `docs/verdict.md` (зауваження) і `docs/plans/status.md` §7 (що з ними зробили).
+> Цифри перевірки нижче оновлені до поточних; решта описує саме другий прохід.
+>
+> Гілка `fix/audit-findings`. Повний опис змін — `docs/plans/status.md` §2.5–§2.9 і §3 (пункти 9–11).
 > Легенда: ✅ зроблено й перевірено · ⚠️ знайдено, свідомо не правив · 🟡 за вами
 
 ## Статуси
@@ -75,7 +79,7 @@ hard-інваріантами не бачив жоден статичний ан
 
 ```
 lint 0 · typecheck 0 · build ok
-unit 116 (було 103): contracts 8, api 73, web 35
+unit 137 (було 116): contracts 8, api 92, web 37
 e2e  21 (було 19), усі зелені
 образ: migrate deploy + SEED_ON_BOOT + health + 401 + users/me
        + фільтрований pipeline + bol.pdf + share на PUBLIC_WEB_ORIGIN

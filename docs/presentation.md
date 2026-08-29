@@ -76,29 +76,30 @@ Real auth, verified server-side.
 
 Roles (`ADMIN` / `DISPATCHER`) come from our database, never from the Google profile.
 
-**One honest caveat, stated plainly rather than left to be found.** No Google OAuth client
-ID was available for this environment, so the API also exposes `POST /auth/dev-login`, which
-issues the same token pair for a seeded user. It is gated behind `AUTH_DEV_LOGIN_ENABLED` and
-returns 404 when that flag is off.
+**The second way in, stated plainly rather than left to be found.** The API also exposes
+`POST /auth/dev-login`, which issues the same token pair for a seeded user with no identity
+proof at all — an e-mail address is enough. It exists because this project was built before
+a Google OAuth client was available, and the Playwright suite still signs in through it. It
+is gated behind `AUTH_DEV_LOGIN_ENABLED` and returns 404 when that flag is off.
 
-**On the demo deployment that flag is ON, and that means the demo has no real front door:
-anyone who knows a seeded address — they are printed on the login screen — can sign in as
-that user, `ADMIN` included. There is no password and no second factor, because there is no
-password to check.** That is a deliberate trade: the alternative was a deployed link nobody
-could get past. It is scoped to demo data in a demo database, so the blast radius is a
-throwaway dataset.
+**On the deployment that flag is `false`, so Google is the only way in.** Worth being
+explicit about what the flag means when it is on, because that is the interesting question:
+anyone who knows a seeded address can sign in as that user, `ADMIN` included. No password,
+no second factor — there is nothing to check.
 
-What makes it acceptable is that it is a flag and not a hole in the design:
+What keeps that acceptable is that it is a flag, not a hole in the design:
 
-- Set `AUTH_DEV_LOGIN_ENABLED=false` and the route returns 404 — Google becomes the only way in.
 - Nothing else depends on it. Sessions, refresh rotation, guards and roles are the same code
   on both paths; dev-login only skips the identity proof, then hands off to the same issuer.
 - Roles still come from our database, so signing in as a `DISPATCHER` really is restricted —
   the RBAC in §7 is not bypassed by the flag.
+- It is off in production and the demo does not depend on it.
 
-If this had to ship as-is, the honest minimum would be: the flag off in production by
-configuration that a deploy cannot override, and the route compiled out of the production
-build rather than merely gated at runtime.
+If the OAuth client had not been ready in time, the honest choice would have been to ship
+with the flag on — a link nobody can open is worth nothing — and to say so on the first
+slide, since the demo runs on a throwaway seeded database. Either way, hardening this
+properly means compiling the route out of the production build rather than gating it at
+runtime.
 
 ## 5. The seed is where the honesty lives
 
@@ -193,7 +194,7 @@ Order-number generation is worth a mention: it takes a Postgres advisory lock in
 same transaction as the insert, so two simultaneous creates cannot claim the same
 `FR00XXXX`. It is tested with five concurrent creates.
 
-116 unit tests in total. But the more interesting number is **21 end-to-end specs**, because
+137 unit tests in total. But the more interesting number is **21 end-to-end specs**, because
 of what they caught.
 
 The honest confession from the first pass was that the UI had **never been opened in a
@@ -261,9 +262,10 @@ seed's own invariant fails. The whole chain is now shifted by a single delta so 
 between operations survive, and a new invariant refuses any row dated after the seed ran.
 
 **What is honestly not done:** the deploy itself. There is no git remote on this repo and no
-Railway or Vercel credentials in this environment. `docs/plans/deploy-runbook.md` is the
-step-by-step procedure, including the ordering trap that the Vercel domain is not known until
-after the first web deploy but must be in the API's `CORS_ORIGINS` and `PUBLIC_WEB_ORIGIN`.
+Railway credentials in this environment. `docs/plans/deploy-runbook.md` is the step-by-step
+procedure — one Railway project holding Postgres, the API and the web service — including the
+ordering trap that the web domain is not known until after its first deploy but must be in the
+API's `CORS_ORIGINS` and `PUBLIC_WEB_ORIGIN`, and in the Google client's authorised origins.
 
 ## 11. What I would do next
 
