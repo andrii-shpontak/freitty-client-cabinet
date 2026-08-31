@@ -65,8 +65,15 @@ is empty, so a missing client ID looks like a design choice rather than an error
 
 `POST /auth/dev-login` issues the same token pair for a seeded user without a password.
 It is gated behind `AUTH_DEV_LOGIN_ENABLED`, which returns 404 when off: on locally,
-where the Playwright suite signs in through it, off on any deployment, which leaves
-Google as the only way in.
+where the Playwright suite signs in through it, and on the demo deployment, so a
+reviewer can sign in as `user1@freitty.demo` (`ADMIN`) without being on the Google
+client's test-user list. Off is what a real production deploy sets, leaving Google as
+the only way in — with it on, anyone who knows a seeded address is that user.
+
+The form that sends it is a separate build-time decision on the web side: the dev server
+always shows it, a deploy only with `VITE_DEV_LOGIN_ENABLED=true`. Both switches have to
+be on for the e-mail path to exist, and `VITE_*` values are inlined at build time, so
+changing that one needs a rebuild rather than a restart.
 
 ## Verification
 

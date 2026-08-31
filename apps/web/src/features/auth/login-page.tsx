@@ -12,8 +12,10 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 // only decides whether to offer it. Offer it whenever Google cannot be the way in — no client
 // ID configured — and additionally on the dev server, where the Playwright suite signs in
 // through this form. Tying it to "no client ID" alone meant that setting one locally silently
-// removed the only entry point the tests have.
-const SHOW_DEV_LOGIN = !GOOGLE_CLIENT_ID || import.meta.env.DEV;
+// removed the only entry point the tests have. VITE_DEV_LOGIN_ENABLED adds a deploy that
+// wants both: the Google button for the real path, the form for a reviewer without an invite.
+const SHOW_DEV_LOGIN =
+  !GOOGLE_CLIENT_ID || import.meta.env.DEV || import.meta.env.VITE_DEV_LOGIN_ENABLED === 'true';
 
 declare global {
   interface Window {
@@ -160,7 +162,7 @@ export function LoginPage() {
               {isSubmitting ? 'Signing in…' : 'Sign in'}
             </Button>
             <p className="text-center text-[11px] text-fc-muted">
-              {GOOGLE_CLIENT_ID ? 'Dev login — development server only' : 'Dev login — Google Sign-In not configured'}
+              {GOOGLE_CLIENT_ID ? 'Dev login — seeded demo users' : 'Dev login — Google Sign-In not configured'}
             </p>
           </form>
         )}
